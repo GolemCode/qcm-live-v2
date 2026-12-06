@@ -41,7 +41,6 @@ PROTECTED = (
     "scripts/",
     "tests/spec_check.py",
     "tests/conftest.py",
-    "config/settings.py",
 )
 SPEC = "SPEC.md"
 PENDING = "(à venir) "

@@ -4,10 +4,10 @@ CHECK := uv run --env-file .env.test
 RUN := uv run --env-file .env
 
 .DEFAULT_GOAL := help
-.PHONY: help setup run superuser lint test e2e verify mesures
+.PHONY: help setup run superuser demo demo-complete classe lint test e2e verify mesures
 
 help: ## Liste des commandes
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 .env:
 	uv run --no-project python scripts/gen_env.py
@@ -23,6 +23,17 @@ run: .env ## Serveur de développement (http://localhost:8000)
 
 superuser: .env ## Crée un compte enseignant
 	$(RUN) python manage.py createsuperuser
+
+# Les trois cibles suivantes appellent des commandes que la boucle réalise (DEM-02, DEM-03, CLA-01).
+demo: .env ## Démonstration : compte, groupe et QCM fictifs (DEM-02)
+	$(RUN) python manage.py migrate
+	$(RUN) python manage.py demo
+
+demo-complete: .env ## Démonstration complète, dans une base à part (DEM-03)
+	$(RUN) python manage.py demo --complete
+
+classe: .env ## Mode classe : serveur de production local pour les téléphones (CLA-01)
+	$(RUN) python manage.py classe
 
 lint: ## ruff, format, pyright, checks Django, migrations à jour
 	uv run ruff check .
