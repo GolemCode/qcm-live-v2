@@ -113,15 +113,18 @@ def metrics(result: dict) -> dict:
 
 
 def metrics_markdown(role: str, m: dict, wall_s: int) -> str:
+    def n(value: int) -> str:
+        return f"{value:,}".replace(",", " ")
+
     total = m["entrée"] + m["sortie"] + m["cache_lu"] + m["cache_écrit"]
     payload = json.dumps({"role": role, **m, "mur_s": wall_s}, ensure_ascii=False)
     return (
         f"<!-- mesure:{role} {payload} -->\n"
         f"**Mesure — {role}** : modèle `{m['modèle']}`, durée {m['durée_s']} s "
-        f"(job : {wall_s} s), {m['tours']} tours, {total:,} tokens "
-        f"(entrée {m['entrée']:,}, sortie {m['sortie']:,}, cache lu {m['cache_lu']:,}, "
-        f"cache écrit {m['cache_écrit']:,}), coût équivalent API {m['coût_api_usd']} $."
-    ).replace(",", " ")
+        f"(job : {wall_s} s), {m['tours']} tours, {n(total)} tokens "
+        f"(entrée {n(m['entrée'])}, sortie {n(m['sortie'])}, cache lu {n(m['cache_lu'])}, "
+        f"cache écrit {n(m['cache_écrit'])}), coût équivalent API {m['coût_api_usd']} $."
+    )
 
 
 def load_result(path: str) -> dict:
@@ -701,7 +704,10 @@ def cmd_mesures(args: argparse.Namespace) -> None:
     for c in comments_since("2026-01-01T00:00:00Z"):
         found = re.search(r"<!-- mesure:(\w+) (\{.*?\}) -->", c["body"])
         if found:
-            data = json.loads(found.group(2))
+            try:
+                data = json.loads(found.group(2))
+            except ValueError:
+                continue  # mesures des tout premiers cycles, au JSON abîmé
             rows.append((c["created_at"][:16], c["issue_url"].rsplit("/", 1)[1], data))
     print("| date | ticket | rôle | modèle | durée (s) | tours | tokens | coût API ($) |")
     print("|---|---|---|---|---|---|---|---|")

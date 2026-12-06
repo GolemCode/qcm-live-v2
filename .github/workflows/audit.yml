@@ -85,7 +85,9 @@ jobs:
       - name: Bloquant ?
         if: startsWith(env.BRANCH, 'boucle/') && steps.verdict.outputs.verdict != 'ok'
         run: |
-          echo "Audit bloquant : voir les réserves ci-dessus." && exit 1
+          echo "Audit bloquant. Réserves de l'auditeur :"
+          python3 -c 'import json; a=json.load(open("audit.json")); [print("-", r.get("gravite"), ":", r.get("texte")) for r in a.get("reserves", [])]'
+          exit 1
 
   # Mesures publiées par un job à part : l'agent n'a jamais tourné à côté d'un jeton en écriture.
   mesure:
