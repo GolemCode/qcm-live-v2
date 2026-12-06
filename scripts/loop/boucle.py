@@ -350,10 +350,12 @@ def cmd_portail_correcteur(args: argparse.Namespace) -> None:
         return output(action="none", reason="disjoncteur")
 
     prs = gh_json(
-        "pr", "list", "--state", "open", "--json", "number,headRefName,statusCheckRollup,createdAt"
+        "pr", "list", "--state", "open", "--json", "number,headRefName,headRefOid,createdAt"
     )
     for pr in (p for p in prs if p["headRefName"].startswith("boucle/")):
-        state = checks_state(pr["statusCheckRollup"], REQUIRED_CHECKS)
+        # Les contrôles lancés par workflow_dispatch sont sur le commit, pas dans l'agrégat de la PR.
+        runs = gh_json("api", f"repos/{repo()}/commits/{pr['headRefOid']}/check-runs?per_page=100")
+        state = checks_state(runs["check_runs"], REQUIRED_CHECKS)
         age_h = (datetime.now(UTC) - datetime.fromisoformat(pr["createdAt"])).total_seconds() / 3600
         if state == "pending" and age_h > 3:
             state = "failure"  # contrôles jamais arrivés : on ne reste pas bloqué
