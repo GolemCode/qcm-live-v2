@@ -31,3 +31,9 @@ jobs:
             --model claude-sonnet-5-5 --max-turns 3 --output-format json --allowedTools "Bash" > result.json || true
           cat result.json
           python3 -c 'import json; r=json.load(open("result.json")); print("Sortie de l agent :", r.get("result")); print("Modèle :", list((r.get("modelUsage") or {}).keys()))'
+      - name: BOUCLE_TOKEN (longueur et droits, jamais la valeur)
+        env:
+          GH_TOKEN: ${{ secrets.BOUCLE_TOKEN }}
+        run: |
+          echo "longueur du jeton : ${#GH_TOKEN}"
+          gh api repos/${{ github.repository }} --jq '"droits sur le dépôt : \(.permissions)"'
