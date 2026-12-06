@@ -357,8 +357,10 @@ def cmd_portail_correcteur(args: argparse.Namespace) -> None:
         runs = gh_json("api", f"repos/{repo()}/commits/{pr['headRefOid']}/check-runs?per_page=100")
         state = checks_state(runs["check_runs"], REQUIRED_CHECKS)
         age_h = (datetime.now(UTC) - datetime.fromisoformat(pr["createdAt"])).total_seconds() / 3600
-        if state == "pending" and age_h > 3:
-            state = "failure"  # contrôles jamais arrivés : on ne reste pas bloqué
+        if state != "failure" and age_h > 3:
+            state = (
+                "failure"  # contrôles absents ou PR verte mais non fusionnée : ne pas rester bloqué
+            )
         if state != "failure":
             return output(action="none", reason=f"PR #{pr['number']} en cours ({state})")
         number = int(pr["headRefName"].split("/")[1].split("-")[0])
@@ -479,10 +481,9 @@ def cmd_publier_correcteur(args: argparse.Namespace) -> None:
             "boucle",
         ).strip()
         pr = int(url.rsplit("/", 1)[1])
-    for workflow in ("ci.yml", "audit.yml"):
-        sh("gh", "workflow", "run", workflow, "--ref", branch)
+    # Poussée et PR faites avec BOUCLE_TOKEN : les contrôles `pull_request` partent d'eux-mêmes.
     sh("gh", "pr", "merge", str(pr), "--auto", "--squash")
-    summary(f"PR #{pr} publiée sur `{branch}`, contrôles lancés, fusion automatique activée.")
+    summary(f"PR #{pr} publiée sur `{branch}`, fusion automatique activée.")
 
 
 # --- Contrôles requis -----------------------------------------------------------------------
