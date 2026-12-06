@@ -1,0 +1,10 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Nouveau QCM</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  <label for="{{ form.title.id_for_label }}">Titre</label>{{ form.title }}{{ form.title.errors }}
+  <fieldset><legend>Questions</legend>{{ form.questions }}{{ form.questions.errors }}</fieldset>
+  <button type="submit">Enregistrer</button>
+</form>
+{% endblock %}

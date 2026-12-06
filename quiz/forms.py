@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+from django import forms
+from django.db import transaction
+
+from quiz.models import Choice, Question, Quiz, QuizItem
+from quiz.scoring import ScoringError, parse_scoring
+
+MAX_CHOICES = 8
+
+
+class QuestionForm(forms.Form):
+    kind = forms.ChoiceField(label="Type", choices=Question.KINDS, widget=forms.RadioSelect)
+    text = forms.CharField(label="Énoncé", widget=forms.Textarea(attrs={"rows": 3}))
+    scoring = forms.CharField(
+        label="Barème (AMC)",
+        required=False,
+        max_length=200,
+        help_text="Par exemple b=2,m=-0.5 ; vide : b=1, m=0, v=0.",
+    )
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        for i in range(1, MAX_CHOICES + 1):
+            self.fields[f"choice_{i}"] = forms.CharField(
+                label=f"Proposition {i}", required=False, max_length=200
+            )
+            self.fields[f"correct_{i}"] = forms.BooleanField(label=f"Juste {i}", required=False)
+            self.fields[f"points_{i}"] = forms.DecimalField(
+                label=f"Points {i}", required=False, max_digits=9, decimal_places=3
+            )
+
+    def rows(self) -> list[tuple[forms.BoundField, forms.BoundField, forms.BoundField]]:
+        return [
+            (self[f"choice_{i}"], self[f"correct_{i}"], self[f"points_{i}"])
+            for i in range(1, MAX_CHOICES + 1)
+        ]
+
+    def clean_scoring(self) -> str:
+        value = self.cleaned_data["scoring"].strip()
+        try:
+            parse_scoring(value)
+        except ScoringError as error:
+            raise forms.ValidationError(str(error)) from error
+        return value
+
+    def clean(self) -> dict:
+        data = super().clean() or {}
+        filled = [
+            (
+                data.get(f"choice_{i}", "").strip(),
+                data.get(f"correct_{i}", False),
+                data.get(f"points_{i}"),
+            )
+            for i in range(1, MAX_CHOICES + 1)
+        ]
+        filled = [row for row in filled if row[0]]
+        if len(filled) < 2:
+            raise forms.ValidationError("Il faut de 2 à 8 propositions.")
+        right = sum(1 for _, ok, _ in filled if ok)
+        if data.get("kind") == Question.SINGLE and right != 1:
+            raise forms.ValidationError("Une question simple a exactement une proposition juste.")
+        if data.get("kind") == Question.MULTIPLE:
+            if right < 1:
+                raise forms.ValidationError(
+                    "Une question multiple a au moins une proposition juste."
+                )
+            if any(points is not None for _, _, points in filled):
+                raise forms.ValidationError(
+                    "Seule une question simple donne des points à une proposition."
+                )
+        data["filled"] = filled
+        return data
+
+    @transaction.atomic
+    def save(self) -> Question:
+        data = self.cleaned_data
+        question = Question.objects.create(
+            kind=data["kind"], text=data["text"].strip(), scoring=data["scoring"]
+        )
+        Choice.objects.bulk_create(
+            Choice(question=question, position=i, text=text, correct=ok, points=points)
+            for i, (text, ok, points) in enumerate(data["filled"])
+        )
+        return question
+
+
+class QuizForm(forms.Form):
+    title = forms.CharField(label="Titre", max_length=200)
+    questions = forms.ModelMultipleChoiceField(
+        label="Questions",
+        queryset=Question.objects.all(),
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Cochez au moins une question."},
+    )
+
+    @transaction.atomic
+    def save(self) -> Quiz:
+        quiz = Quiz.objects.create(title=self.cleaned_data["title"].strip())
+        # Ordre de la banque (CMP-04) : les questions cochées, dans leur ordre de création.
+        chosen = sorted(self.cleaned_data["questions"], key=lambda q: (q.created_at, q.pk))
+        QuizItem.objects.bulk_create(
+            QuizItem(quiz=quiz, question=q, position=i) for i, q in enumerate(chosen)
+        )
+        return quiz

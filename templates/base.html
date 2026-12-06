@@ -1,0 +1,17 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}QCM Live{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="band">
+    <a class="logo" href="{% block logo_href %}{% url 'home' %}{% endblock %}">QCM Live</a>
+    {% block nav %}{% endblock %}
+  </header>
+  <main>{% block main %}{% endblock %}</main>
+</body>
+</html>

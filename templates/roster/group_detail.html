@@ -1,0 +1,9 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>{{ group.name }}</h1>
+<p>{{ students|length }} étudiants</p>
+<table>
+  <thead><tr><th scope="col">n°</th><th scope="col">Numéro étudiant</th><th scope="col">Nom</th></tr></thead>
+  <tbody>{% for s in students %}<tr><td>{{ s.number }}</td><td>{{ s.student_id }}</td><td>{{ s.name }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

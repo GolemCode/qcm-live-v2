@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.sqlite3
+.env
+staticfiles/
+.coverage
+htmlcov/
+test-results/
+junit*.xml

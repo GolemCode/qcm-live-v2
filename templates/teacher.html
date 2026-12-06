@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block logo_href %}{% url 'teacher_home' %}{% endblock %}
+{% block nav %}
+<nav aria-label="Espace enseignant">
+  <a href="{% url 'question_list' %}">Banque de questions</a>
+  <a href="{% url 'quiz_list' %}">QCM</a>
+  <a href="{% url 'group_list' %}">Groupes</a>
+  <a href="{% url 'session_list' %}">Sessions</a>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Se déconnecter</button></form>
+</nav>
+{% endblock %}

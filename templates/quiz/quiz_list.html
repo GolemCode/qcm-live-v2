@@ -1,0 +1,6 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>QCM</h1>
+<p><a class="button" href="{% url 'quiz_create' %}">Nouveau QCM</a></p>
+<ul>{% for quiz in quizzes %}<li><a href="{% url 'quiz_detail' quiz.pk %}">{{ quiz.title }}</a></li>{% empty %}<li>Aucun QCM.</li>{% endfor %}</ul>
+{% endblock %}

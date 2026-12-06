@@ -1,0 +1,190 @@
+"""Déroulement d'une session réelle : un tableau, des téléphones, de vrais créneaux de 5 s."""
+
+import json
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from live.models import Session
+from tests import factories
+from tests.e2e.conftest import STUDENTS, identify
+
+pytestmark = pytest.mark.django_db(transaction=True)
+SLOT = 5  # secondes par question
+LATE = (SLOT + 2) * 1000  # fin d'un créneau + 2 s, en ms
+
+
+@pytest.fixture
+def session(teacher) -> Session:
+    qz = factories.numbered_quiz(3, multiple_at={2})
+    return factories.session(
+        qz, factories.group("L1 Sciences", STUDENTS), per_group=2, seconds=SLOT
+    )
+
+
+def start(board: Page, base: str, session: Session) -> None:
+    board.goto(f"{base}/enseignant/sessions/{session.code}/")
+    board.get_by_role("button", name="Démarrer").click()
+
+
+def choices(phone: Page):
+    return phone.locator("#choices button")
+
+
+@pytest.mark.spec("DER-01")
+@pytest.mark.spec("DER-02")
+def test_groups_of_n_slots_follow_on_board_and_phones(teacher_page: Page, session, new_phone, base):
+    board, phone = teacher_page, new_phone()
+    identify(phone, base, session.code, "DUPONT Jeanne")
+    start(board, base, session)
+    questions = board.locator("#questions li")
+    expect(questions).to_have_count(2)
+    expect(questions.nth(0).locator(".number")).to_have_text("1")
+    expect(questions.nth(0).locator(".statement")).to_have_text("Énoncé 1")
+    expect(questions.nth(1).locator(".statement")).to_have_text("Énoncé 2")
+    expect(questions.nth(0)).to_have_class("color-1")
+    expect(board.locator("#band")).to_have_text(re.compile(r"Questions 1–2 sur 3 · 0:0[0-5]"))
+    expect(phone.locator("#remaining")).to_have_text(re.compile(r"0:0[0-5]"))
+    first = choices(phone).all_text_contents()
+    expect(choices(phone)).not_to_have_text(first, timeout=LATE)  # 2e créneau du groupe
+    expect(questions.locator(".statement")).to_have_text(["Énoncé 3"], timeout=LATE)
+    expect(board.locator("#band")).to_have_text(re.compile(r"Question 3 sur 3"))
+    expect(board.get_by_text("Session terminée.")).to_be_visible(timeout=LATE)
+    expect(phone.get_by_text("Session terminée.")).to_be_visible(timeout=2000)
+
+
+@pytest.mark.spec("ETU-04")
+@pytest.mark.spec("ETU-06")
+def test_phone_shows_only_choices_of_its_own_question(teacher_page: Page, session, new_phone, base):
+    jeanne, paul = new_phone(), new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    identify(paul, base, session.code, "MARTIN Paul")
+    start(teacher_page, base, session)
+    expect(choices(jeanne)).to_have_count(2)
+    expect(choices(paul)).to_have_count(2)
+    mine, theirs = choices(jeanne).all_text_contents(), choices(paul).all_text_contents()
+    assert {mine[0][:10], theirs[0][:10]} == {"Réponse 1.", "Réponse 2."}  # rotation : pas la même
+    for phone in (jeanne, paul):
+        expect(phone.locator("main")).not_to_contain_text("Énoncé")
+        expect(phone.locator("#color")).to_have_text(re.compile(r"Couleur [12]"))
+    single = jeanne if mine[0].startswith("Réponse 1") else paul
+    multiple = paul if single is jeanne else jeanne
+    expect(single.locator("body")).to_have_attribute("data-color", "1")
+    # Simple : un seul choix ; chaque clic est enregistré aussitôt.
+    choices(single).nth(0).click()
+    expect(single.get_by_role("status")).to_have_text("Réponse enregistrée")
+    choices(single).nth(1).click()
+    expect(choices(single).nth(0)).to_have_attribute("aria-pressed", "false")
+    expect(choices(single).nth(1)).to_have_attribute("aria-pressed", "true")
+    # Multiple : plusieurs cases.
+    choices(multiple).nth(0).click()
+    choices(multiple).nth(1).click()
+    expect(choices(multiple).nth(0)).to_have_attribute("aria-pressed", "true")
+    expect(choices(multiple).nth(1)).to_have_attribute("aria-pressed", "true")
+    expect(multiple.get_by_role("status")).to_have_text("Réponse enregistrée")
+    # Créneau suivant : chacun a l'autre question du groupe.
+    expect(choices(jeanne)).to_have_text(theirs, timeout=LATE)
+    expect(choices(paul)).to_have_text(mine, timeout=2000)
+
+
+@pytest.mark.spec("ETU-07")
+def test_change_until_end_then_refused(teacher_page: Page, session, new_phone, base):
+    phone = new_phone()
+    identify(phone, base, session.code, "DUPONT Jeanne")
+    start(teacher_page, base, session)
+    expect(choices(phone)).to_have_count(2)
+    question = json.loads(phone.request.get(f"{base}/s/{session.code}/etat.json").text())[
+        "question"
+    ]
+    choices(phone).nth(0).click()
+    expect(phone.get_by_role("status")).to_have_text("Réponse enregistrée")
+    choices(phone).nth(1).click()
+    expect(phone.get_by_role("status")).to_have_text("Réponse enregistrée")
+    phone.reload()
+    expect(choices(phone).nth(1)).to_have_attribute("aria-pressed", "true")
+    expect(choices(phone).nth(0)).to_have_attribute("aria-pressed", "false")
+    answer = Session.objects.get().participants.get().answers.get()
+    assert answer.choices == [1]
+    first = choices(phone).all_text_contents()
+    expect(choices(phone)).not_to_have_text(first, timeout=LATE)
+    late = phone.request.post(
+        f"{base}/s/{session.code}/repondre/",
+        data=json.dumps({"question": question, "choices": [0]}),
+        headers={
+            "Content-Type": "application/json",
+            "X-CSRFToken": phone.locator("#phone").get_attribute("data-csrf") or "",
+        },
+    )
+    assert late.status == 409
+    assert "non enregistrée" in late.json()["error"]
+    assert Session.objects.get().participants.get().answers.get(question=question).choices == [1]
+
+
+@pytest.mark.spec("AFF-01")
+def test_board_never_receives_choices_phone_never_receives_statements(
+    teacher_page: Page, session, new_phone, base
+):
+    board, phone = teacher_page, new_phone()
+    seen: dict[str, list[str]] = {"board": [], "phone": []}
+
+    def record(who: str):
+        # JSON décodé : le serveur échappe les accents (« \u00c9nonc\u00e9 »).
+        def handler(response) -> None:
+            if response.url.endswith(".json"):
+                seen[who].append(json.dumps(response.json(), ensure_ascii=False))
+
+        return handler
+
+    board.on("response", record("board"))
+    phone.on("response", record("phone"))
+    identify(phone, base, session.code, "DUPONT Jeanne")
+    start(board, base, session)
+    expect(board.get_by_text("Session terminée.")).to_be_visible(timeout=3 * SLOT * 1000 + 3000)
+    expect(phone.get_by_text("Session terminée.")).to_be_visible(timeout=3000)
+    assert any("Énoncé" in body for body in seen["board"])
+    assert any("Réponse" in body for body in seen["phone"])
+    assert not any("Réponse" in body for body in seen["board"])
+    assert not any("Énoncé" in body for body in seen["phone"])
+    board.goto(f"{base}/enseignant/sessions/{session.code}/resultats/")
+    expect(board.locator("main")).not_to_contain_text("Énoncé")
+    expect(board.locator("main")).not_to_contain_text("Réponse")
+
+
+@pytest.mark.spec("RES-01")
+def test_results_after_end_with_absent_and_french_numbers(
+    teacher_page: Page, teacher, new_phone, base
+):
+    qz = factories.quiz(
+        "Notes",
+        [
+            factories.question("A", [("A.ok", True), ("A.ko", False)], scoring="b=1.5,m=-0.5"),
+            factories.question("B", [("B.ok", True), ("B.ko", False)]),
+        ],
+    )
+    session = factories.session(
+        qz, factories.group("L1 Sciences", STUDENTS), per_group=1, seconds=SLOT
+    )
+    board = teacher_page
+    jeanne, paul = new_phone(), new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    identify(paul, base, session.code, "MARTIN Paul")
+    board.goto(f"{base}/enseignant/sessions/{session.code}/resultats/")
+    expect(
+        board.get_by_text("Les résultats seront disponibles à la fin de la session.")
+    ).to_be_visible()
+    expect(board.locator("table")).to_have_count(0)
+    start(board, base, session)
+    expect(board.get_by_role("link", name="Résultats")).to_be_hidden()
+    jeanne.get_by_role("button", name="A.ok").click()
+    paul.get_by_role("button", name="A.ko").click()
+    expect(paul.get_by_role("status")).to_have_text("Réponse enregistrée")
+    expect(jeanne.get_by_role("status")).to_have_text("Réponse enregistrée")
+    jeanne.get_by_role("button", name="B.ok").click(timeout=LATE)
+    expect(jeanne.get_by_role("status")).to_have_text("Réponse enregistrée")
+    board.get_by_role("link", name="Résultats").click(timeout=LATE + 3000)
+    rows = board.locator("#results tbody tr")
+    expect(rows).to_have_text(["1DUPONT Jeanne2,52,5", "2MARTIN Paul-0,52,5", "3ÉLÈVE ZoéAbsent"])
+    board.goto(f"{base}/enseignant/sessions/")
+    expect(board.locator("tbody tr", has_text=session.code)).to_contain_text("terminée")
+    expect(board.get_by_role("link", name="Résultats")).to_be_visible()

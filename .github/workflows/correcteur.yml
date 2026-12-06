@@ -1,0 +1,148 @@
+# Correcteur de la boucle : un ticket à la fois. Le cron (la nuit seulement) sert de file
+# d'attente. Trois jobs : portail sans IA → agent sans jeton en écriture → publication sans IA.
+name: Correcteur
+
+on:
+  schedule:
+    - cron: "*/30 21-23,0-5 * * *" # de 22 h à 7 h, heure de Paris (hiver)
+  workflow_dispatch:
+
+concurrency:
+  group: correcteur
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MODEL: claude-opus-5-5
+
+jobs:
+  portail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: write # désactiver la boucle (disjoncteur), lire les journaux d'échec
+    outputs:
+      action: ${{ steps.portail.outputs.action }}
+      issue: ${{ steps.portail.outputs.issue }}
+      branch: ${{ steps.portail.outputs.branch }}
+      pr: ${{ steps.portail.outputs.pr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Portail (plafonds, PR en cours, choix du ticket)
+        id: portail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/loop/boucle.py portail-correcteur --out boucle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.portail.outputs.action != 'none'
+        with:
+          name: ticket
+          path: boucle/ticket.md
+
+  agent:
+    needs: portail
+    if: needs.portail.outputs.action == 'fix' || needs.portail.outputs.action == 'retry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+      wall: ${{ steps.agent.outputs.wall }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.portail.outputs.action == 'retry' && needs.portail.outputs.branch || 'main' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          claude: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ticket
+          path: ${{ runner.temp }}/ticket
+      - name: Point de départ
+        id: base
+        run: |
+          git config user.name "qcm-live-boucle"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          { git show origin/main:.claude/skills/corriger/SKILL.md; echo; echo "---"; echo
+            cat "$RUNNER_TEMP/ticket/ticket.md"; } > "$RUNNER_TEMP/prompt.md"
+      - name: Agent correcteur (modèle épinglé, sans jeton GitHub)
+        id: agent
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          DISABLE_AUTOUPDATER: "1"
+        run: |
+          start=$(date +%s)
+          timeout 65m claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$MODEL" --max-turns 150 \
+            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" > "$RUNNER_TEMP/result.json" || true
+          echo "wall=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+      - name: Commits produits
+        if: always()
+        run: |
+          mkdir -p sortie
+          cp "$RUNNER_TEMP/result.json" sortie/ 2>/dev/null || echo '{"is_error": true, "result": "agent interrompu"}' > sortie/result.json
+          base=${{ steps.base.outputs.sha }}
+          if [ "$(git rev-list --count "$base..HEAD")" -gt 0 ]; then
+            git bundle create sortie/commits.bundle "$base..HEAD"
+          fi
+          git status --short | head -20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sortie
+          path: sortie/
+
+  publier:
+    needs: [portail, agent]
+    if: always() && needs.agent.result != 'skipped' && needs.portail.outputs.action != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write # lancer les contrôles sur la branche
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sortie
+          path: ${{ runner.temp }}/sortie
+      - name: Commits de l'agent
+        env:
+          BASE: ${{ needs.agent.outputs.base }}
+          BRANCH: ${{ needs.portail.outputs.branch }}
+          ACTION: ${{ needs.portail.outputs.action }}
+        run: |
+          git config user.name "qcm-live-boucle"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$ACTION" = retry ]; then git fetch --no-tags origin "$BRANCH"; fi
+          cp scripts/loop/boucle.py "$RUNNER_TEMP/boucle.py"  # version de main
+          git checkout --detach "${BASE:-HEAD}"
+          if [ -f "$RUNNER_TEMP/sortie/commits.bundle" ]; then
+            git fetch "$RUNNER_TEMP/sortie/commits.bundle" HEAD
+            git checkout --detach FETCH_HEAD
+          fi
+      - name: Publication (garde, push, PR, contrôles, fusion automatique, mesures)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 "$RUNNER_TEMP/boucle.py" publier-correcteur \
+            --issue "${{ needs.portail.outputs.issue }}" --pr "${{ needs.portail.outputs.pr || 0 }}" \
+            --branch "${{ needs.portail.outputs.branch }}" --base "${{ needs.agent.outputs.base || 'HEAD' }}" \
+            --result "$RUNNER_TEMP/sortie/result.json" --wall "${{ needs.agent.outputs.wall || 0 }}"

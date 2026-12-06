@@ -1,0 +1,11 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Résultats — session {{ session.code }}</h1>
+<p>{{ session.quiz_title }} · {{ session.group_name }}</p>
+{% if not finished %}<p>Les résultats seront disponibles à la fin de la session.</p>{% else %}
+<table id="results">
+  <thead><tr><th scope="col">n°</th><th scope="col">Nom</th><th scope="col">Note</th><th scope="col">Note max</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.name }}</td><td>{% if r.note is None %}Absent{% else %}{{ r.note }}{% endif %}</td><td>{% if r.note is not None %}{{ total_max }}{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

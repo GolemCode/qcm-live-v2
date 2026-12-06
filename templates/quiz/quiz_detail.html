@@ -1,0 +1,6 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>{{ quiz.title }}</h1>
+<ol>{% for q in questions %}<li class="statement">{{ q.text }}</li>{% endfor %}</ol>
+<p><a class="button" href="{% url 'session_launch' %}">Lancer une session</a></p>
+{% endblock %}

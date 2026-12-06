@@ -1,0 +1,99 @@
+# Contrôles requis pour fusionner dans main (ruleset) : qualité, tests, preuve-rouge, garde.
+# Les PR de la boucle, ouvertes avec le GITHUB_TOKEN, ne déclenchent pas `pull_request` : le job
+# de publication les lance par workflow_dispatch sur leur branche.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+jobs:
+  qualite:
+    name: qualité
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secrets — gitleaks sur tout l'historique
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --exit-code 1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Lint, format, types, checks Django, migrations
+        run: make lint
+
+  tests:
+    name: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Tous les tests, couverture du code et de la spec
+        run: uv run --env-file .env.test pytest -q --spec-check --cov --tracing=retain-on-failure --output=test-results
+      - name: Traces Playwright des tests en échec
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-playwright
+          path: test-results/
+          retention-days: 7
+
+  # Les deux contrôles suivants exécutent la version de main de scripts/loop/boucle.py, jamais
+  # celle de la PR : une PR ne peut pas affaiblir le contrôle qui la juge.
+  garde:
+    name: garde
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fichiers protégés (version de main du contrôle)
+        run: |
+          git fetch --no-tags origin main
+          git show origin/main:scripts/loop/boucle.py > "$RUNNER_TEMP/boucle.py"
+          python3 "$RUNNER_TEMP/boucle.py" garde --base origin/main --branch "$BRANCH"
+
+  preuve-rouge:
+    name: preuve-rouge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: startsWith(env.BRANCH, 'boucle/')
+      - name: Les nouveaux tests échouent sur main (version de main du contrôle)
+        run: |
+          git fetch --no-tags origin main
+          git show origin/main:scripts/loop/boucle.py > "$RUNNER_TEMP/boucle.py"
+          python3 "$RUNNER_TEMP/boucle.py" preuve-rouge --base origin/main --branch "$BRANCH" --workdir "$RUNNER_TEMP/base"

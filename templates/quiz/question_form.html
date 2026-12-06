@@ -1,0 +1,23 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Nouvelle question</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% include "form_errors.html" %}
+  <fieldset><legend>Type</legend>{{ form.kind }}{{ form.kind.errors }}</fieldset>
+  <label for="{{ form.text.id_for_label }}">Énoncé</label>{{ form.text }}{{ form.text.errors }}
+  <label for="{{ form.scoring.id_for_label }}">Barème (AMC)</label>{{ form.scoring }}
+  <small>{{ form.scoring.help_text }}</small>{{ form.scoring.errors }}
+  <table class="choices">
+    <thead><tr><th scope="col">Proposition</th><th scope="col">Juste</th><th scope="col">Points</th></tr></thead>
+    <tbody>{% for text, ok, points in form.rows %}
+      <tr>
+        <td><label class="visually-hidden" for="{{ text.id_for_label }}">{{ text.label }}</label>{{ text }}</td>
+        <td><label class="visually-hidden" for="{{ ok.id_for_label }}">{{ ok.label }}</label>{{ ok }}</td>
+        <td><label class="visually-hidden" for="{{ points.id_for_label }}">{{ points.label }}</label>{{ points }}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  <button type="submit">Enregistrer</button>
+</form>
+{% endblock %}

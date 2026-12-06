@@ -1,0 +1,122 @@
+# Contrôle requis « audit » : un agent auditeur, borné et au premier plan, éprouve une PR de la
+# boucle (leçon 2 de la V1 : l'audit lancé en arrière-plan était tué avec le job).
+# Une PR humaine passe sans audit d'agent.
+name: Audit
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+  MODEL: claude-sonnet-5-5
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: PR humaine
+        if: "!startsWith(env.BRANCH, 'boucle/')"
+        run: 'echo "Branche $BRANCH, PR humaine : pas d audit d agent."'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(env.BRANCH, 'boucle/')
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: startsWith(env.BRANCH, 'boucle/')
+        with:
+          claude: "true"
+      - name: Consigne (version de main) et ticket
+        if: startsWith(env.BRANCH, 'boucle/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags origin main
+          ticket="${BRANCH#boucle/}"; ticket="${ticket%%-*}"
+          echo "TICKET=$ticket" >> "$GITHUB_ENV"
+          { git show origin/main:.claude/agents/auditeur.md; echo; echo "---"; echo
+            gh issue view "$ticket" --json title,body --jq '"# Ticket #'"$ticket"' : " + .title + "\n\n" + .body'
+          } > "$RUNNER_TEMP/prompt.md"
+      - name: Agent auditeur
+        if: startsWith(env.BRANCH, 'boucle/')
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          DISABLE_AUTOUPDATER: "1"
+        run: |
+          start=$(date +%s)
+          timeout 35m claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$MODEL" --max-turns 60 \
+            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" > "$RUNNER_TEMP/result.json" || true
+          echo "WALL=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Verdict
+        id: verdict
+        if: startsWith(env.BRANCH, 'boucle/')
+        run: |
+          cp "$RUNNER_TEMP/result.json" result.json 2>/dev/null || echo '{"is_error": true}' > result.json
+          echo "{\"ticket\": $TICKET, \"wall\": $WALL}" > contexte.json
+          test -f audit.json || echo '{"verdict": "bloquant", "reserves": [{"gravite": "bloquante", "texte": "Aucun verdict écrit par l auditeur."}]}' > audit.json
+          verdict=$(python3 -c 'import json; print(json.load(open("audit.json")).get("verdict", "bloquant"))')
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json; a=json.load(open("audit.json")); [print("-", r.get("gravite"), ":", r.get("texte")) for r in a.get("reserves", [])]'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(env.BRANCH, 'boucle/')
+        with:
+          name: audit
+          path: |
+            audit.json
+            result.json
+            contexte.json
+      - name: Bloquant ?
+        if: startsWith(env.BRANCH, 'boucle/') && steps.verdict.outputs.verdict != 'ok'
+        run: |
+          echo "Audit bloquant : voir les réserves ci-dessus." && exit 1
+
+  # Mesures publiées par un job à part : l'agent n'a jamais tourné à côté d'un jeton en écriture.
+  mesure:
+    name: mesure de l'audit
+    needs: audit
+    if: always() && startsWith(github.head_ref || github.ref_name, 'boucle/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: audit
+          path: audit
+      - name: Commentaire sur le ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+          sys.path.insert(0, "scripts/loop")
+          from boucle import metrics, metrics_markdown
+          ctx = json.load(open("audit/contexte.json"))
+          audit = json.load(open("audit/audit.json"))
+          note = metrics_markdown("auditeur", metrics(json.load(open("audit/result.json"))), ctx["wall"])
+          lines = [f"**Audit** : verdict `{audit.get('verdict')}`."]
+          lines += [f"- {r.get('gravite')} : {r.get('texte')}" for r in audit.get("reserves", [])]
+          subprocess.run(["gh", "issue", "comment", str(ctx["ticket"]), "--body", "\n".join(lines) + "\n\n" + note], check=True)
+          PY

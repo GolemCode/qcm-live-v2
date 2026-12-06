@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Session {{ session.code }} — QCM Live{% endblock %}
+{% block body_class %}phone{% endblock %}
+{% block nav %}<span class="band-info">{{ session.code }}</span>{% endblock %}
+{% block main %}
+<div id="phone" data-state="{% url 'phone_state' session.code %}" data-answer="{% url 'phone_answer' session.code %}" data-csrf="{{ csrf_token }}">
+  <section id="waiting" hidden>
+    <p>Vous êtes</p><p class="big">{{ student.name }}</p><p>n° {{ student.number }}</p>
+    <p>En attente du démarrage</p>
+  </section>
+  <section id="running" hidden>
+    <p class="color-label"><span id="color"></span> <span id="remaining"></span></p>
+    <ul id="choices" class="choices-list"></ul>
+    <p id="status" role="status"></p>
+  </section>
+  <section id="finished" hidden><p class="big">Session terminée.</p></section>
+</div>
+<footer class="who">{{ student.name }} · n° {{ student.number }}</footer>
+<script src="{% static 'js/phone.js' %}"></script>
+{% endblock %}

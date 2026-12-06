@@ -1,0 +1,48 @@
+/* Direction « Signalétique » : encre sur papier, bandeau noir, filets épais. */
+:root {
+  --ink: #111; --paper: #fff; --muted: #555; --accent: #0072b2; --error: #b00020;
+  --c1: #f0e442; --c2: #0072b2; --c3: #009e73; --c4: #56b4e9; --c5: #cc79a7; --c6: #e69f00;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); background: var(--paper); font-size: 1.05rem; }
+main { padding: 1rem; max-width: 72rem; margin: 0 auto; }
+.band { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; background: var(--ink); color: var(--paper); padding: .6rem 1rem; }
+.band a, .band button { color: var(--paper); }
+.band nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.band button { background: none; border: 1px solid var(--paper); padding: .3rem .6rem; font: inherit; cursor: pointer; }
+.logo { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+h1 { border-bottom: 4px solid var(--ink); padding-bottom: .3rem; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.stack { display: flex; flex-direction: column; gap: .4rem; max-width: 40rem; }
+input, textarea, select, button { font: inherit; min-height: 48px; }
+input, textarea, select { border: 2px solid var(--ink); padding: .4rem; }
+button, .button { background: var(--ink); color: var(--paper); border: 0; padding: .6rem 1.2rem; cursor: pointer; text-decoration: none; display: inline-block; }
+.error, .errors, .errorlist { color: var(--error); font-weight: 600; }
+.label { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; color: var(--muted); }
+.card { border: 2px solid var(--ink); padding: .6rem 1rem; margin: .8rem 0; }
+.statement { white-space: pre-wrap; font-weight: 400; }
+table { border-collapse: collapse; }
+th, td { border-bottom: 1px solid var(--ink); padding: .3rem .6rem; text-align: left; }
+.choices input[type="text"] { width: 100%; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code { font-size: 12vh; font-weight: 700; letter-spacing: .1em; margin: 0; }
+.big { font-size: 2rem; font-weight: 700; }
+.columns { columns: 4 12rem; }
+.grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.grid li { padding: 1rem; min-height: 30vh; }
+.grid .statement { font-size: max(2.5vh, 1.2rem); }
+.number { font-weight: 700; font-size: 2rem; }
+.color-1, [data-color="1"] main { background: var(--c1); }
+.color-2, [data-color="2"] main { background: var(--c2); color: #fff; }
+.color-3, [data-color="3"] main { background: var(--c3); }
+.color-4, [data-color="4"] main { background: var(--c4); }
+.color-5, [data-color="5"] main { background: var(--c5); }
+.color-6, [data-color="6"] main { background: var(--c6); }
+.bar { height: 6px; background: #ddd; }
+.students, .choices-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.students a, .students .taken { display: block; padding: .8rem; border: 2px solid var(--ink); min-height: 48px; }
+.taken { color: var(--muted); }
+.choices-list button { width: 100%; text-align: left; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+.choices-list button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.who { padding: .5rem 1rem; border-top: 2px solid var(--ink); }

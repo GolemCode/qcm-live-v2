@@ -1,0 +1,10 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Espace enseignant</h1>
+<ul class="cards">
+  <li><a href="{% url 'question_list' %}">Banque de questions</a></li>
+  <li><a href="{% url 'quiz_list' %}">QCM</a></li>
+  <li><a href="{% url 'group_list' %}">Groupes</a></li>
+  <li><a href="{% url 'session_list' %}">Sessions</a></li>
+</ul>
+{% endblock %}

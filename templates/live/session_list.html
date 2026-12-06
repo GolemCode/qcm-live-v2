@@ -1,0 +1,9 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Sessions</h1>
+<p><a class="button" href="{% url 'session_launch' %}">Lancer une session</a></p>
+<table>
+  <thead><tr><th scope="col">Code</th><th scope="col">QCM</th><th scope="col">Groupe</th><th scope="col">État</th><th scope="col">Résultats</th></tr></thead>
+  <tbody>{% for s in sessions %}<tr><td><a href="{% url 'board' s.code %}">{{ s.code }}</a></td><td>{{ s.quiz_title }}</td><td>{{ s.group_name }}</td><td>{{ s.state_label }}</td><td>{% if s.is_finished %}<a href="{% url 'results' s.code %}">Résultats</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Aucune session.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

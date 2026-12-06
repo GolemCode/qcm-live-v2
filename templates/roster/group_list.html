@@ -1,0 +1,6 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Groupes</h1>
+<p><a class="button" href="{% url 'group_import' %}">Importer un groupe</a></p>
+<ul>{% for g in groups %}<li><a href="{% url 'group_detail' g.pk %}">{{ g.name }}</a></li>{% empty %}<li>Aucun groupe.</li>{% endfor %}</ul>
+{% endblock %}

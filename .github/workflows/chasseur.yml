@@ -1,0 +1,139 @@
+# Chasseur de la boucle : deux passages par nuit, un domaine de la SPEC à tour de rôle.
+# portail (sans IA) → agent (lecture seule) → reproduction (sans IA, sans écriture) → publication.
+name: Chasseur
+
+on:
+  schedule:
+    - cron: "15 21 * * *" # 22 h 15, heure de Paris (hiver)
+    - cron: "15 2 * * *" # 3 h 15
+  workflow_dispatch:
+
+concurrency:
+  group: chasseur
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MODEL: claude-sonnet-5-5
+
+jobs:
+  portail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: write # arrêt de la boucle quand elle ne trouve plus rien
+    outputs:
+      action: ${{ steps.portail.outputs.action }}
+      domain: ${{ steps.portail.outputs.domain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Portail (arrêt, plafonds, domaine)
+        id: portail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/loop/boucle.py portail-chasseur --out boucle ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.portail.outputs.action == 'hunt'
+        with:
+          name: contexte
+          path: boucle/contexte.md
+
+  agent:
+    needs: portail
+    if: needs.portail.outputs.action == 'hunt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    outputs:
+      wall: ${{ steps.agent.outputs.wall }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          claude: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: contexte
+          path: ${{ runner.temp }}/contexte
+      - name: Agent chasseur (modèle épinglé, sans jeton GitHub)
+        id: agent
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          DISABLE_AUTOUPDATER: "1"
+        run: |
+          mkdir -p chasse
+          { cat .claude/skills/chasser/SKILL.md; echo; echo "---"; echo; cat "$RUNNER_TEMP/contexte/contexte.md"; } > "$RUNNER_TEMP/prompt.md"
+          start=$(date +%s)
+          timeout 40m claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$MODEL" --max-turns 80 \
+            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" > chasse/result.json || true
+          echo "wall=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          test -f chasse/findings.json || echo '[]' > chasse/findings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: constats
+          path: chasse/
+
+  # Le code écrit par l'agent (tests de reproduction) ne tourne jamais à côté d'un jeton en
+  # écriture : ce job n'a que la lecture, et ne transmet que des verdicts.
+  reproduire:
+    needs: agent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: constats
+          path: ${{ runner.temp }}/constats
+      - name: Rejouer chaque reproduction sur main
+        run: python3 scripts/loop/boucle.py reproduire --findings "$RUNNER_TEMP/constats/findings.json" --out verdicts.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verdicts
+          path: verdicts.json
+
+  publier:
+    needs: [portail, agent, reproduire]
+    if: always() && needs.portail.outputs.action == 'hunt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: verdicts
+          path: ${{ runner.temp }}/verdicts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: constats
+          path: ${{ runner.temp }}/constats
+      - name: Tickets (doublons écartés, plafond) et journal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/loop/boucle.py publier-chasseur --verdicts "$RUNNER_TEMP/verdicts/verdicts.json" \
+            --result "$RUNNER_TEMP/constats/result.json" --domain "${{ needs.portail.outputs.domain }}" \
+            --wall "${{ needs.agent.outputs.wall || 0 }}"

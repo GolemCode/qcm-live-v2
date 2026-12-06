@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Rejoindre une session</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="get" action="{% url 'join' %}" class="stack">
+  <label for="code">Code de session</label>
+  <input id="code" name="code" inputmode="numeric" autocomplete="off" value="{{ code|default:'' }}" required>
+  <button type="submit">Rejoindre</button>
+</form>
+<p class="aside"><a href="{% url 'teacher_home' %}">Espace enseignant</a></p>
+{% endblock %}

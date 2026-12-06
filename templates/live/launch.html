@@ -1,0 +1,9 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Lancer une session</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% for field in form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% endfor %}
+  <button type="submit">Lancer</button>
+</form>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Session {{ session.code }} — QCM Live{% endblock %}
+{% block body_class %}board{% endblock %}
+{% block logo_href %}{% url 'session_list' %}{% endblock %}
+{% block nav %}<span class="band-info" id="band"></span>{% endblock %}
+{% block main %}
+<div id="board" data-state="{% url 'board_state' session.code %}">
+  <section id="waiting" hidden>
+    <p>Ouvrez <strong>{{ join_url }}</strong> et saisissez le code</p>
+    <p class="code">{{ session.code }}</p>
+    <p>{{ session.quiz_title }} · {{ session.group_name }}</p>
+    <p><span id="count">0 / {{ session.students|length }}</span> connectés</p>
+    <ul id="connected" class="columns"></ul>
+    <form method="post" action="{% url 'board_start' session.code %}">{% csrf_token %}<button type="submit">Démarrer</button></form>
+  </section>
+  <section id="running" hidden>
+    <div class="bar"><div id="progress"></div></div>
+    <ol id="questions" class="grid"></ol>
+  </section>
+  <section id="finished" hidden>
+    <p class="big">Session terminée.</p>
+    <p><a class="button" href="{% url 'results' session.code %}">Résultats</a></p>
+  </section>
+</div>
+<script src="{% static 'js/board.js' %}"></script>
+{% endblock %}

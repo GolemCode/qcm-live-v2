@@ -1,0 +1,54 @@
+import pytest
+
+from roster.csv_import import CsvError, parse
+
+HEADER = "n°;numéro étudiant;nom\n"
+
+
+def test_reads_rows_keeps_leading_zeros_and_empty_id():
+    rows = parse((HEADER + "12;0021904567;DUPONT Jeanne\n13;;MARTIN Paul\n").encode())
+    assert [(r.number, r.student_id, r.name) for r in rows] == [
+        (12, "0021904567", "DUPONT Jeanne"),
+        (13, "", "MARTIN Paul"),
+    ]
+
+
+def test_header_variants_comma_bom_cp1252_blank_lines_trailing_columns():
+    data = "﻿Nº , Numéro  Etudiant,NOM\n\n1,,Élodie;\n".replace(";", ",")
+    assert parse(data.encode())[0].name == "Élodie"
+    assert parse((HEADER + "1;;Hélène\n").encode("cp1252"))[0].name == "Hélène"
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ("1;;A\n1;;B\n", "Ligne 3 : n° 1 en double."),
+        ("0;;A\n", "Ligne 2 : n° invalide"),
+        ("1000;;A\n", "Ligne 2 : n° invalide"),
+        ("x;;A\n", "Ligne 2 : n° invalide"),
+        ("1;a;A\n2;a;B\n", "Ligne 3 : numéro étudiant a en double."),
+        ("1;" + "9" * 21 + ";A\n", "Ligne 2 : numéro étudiant invalide"),
+        ("1;;\n", "Ligne 2 : nom vide"),
+        ("1;A\n", "Ligne 2 : format incorrect"),
+        ("", "aucun étudiant"),
+    ],
+)
+def test_refusals(body, message):
+    with pytest.raises(CsvError) as error:
+        parse((HEADER + body).encode())
+    assert message in str(error.value)
+
+
+def test_missing_header_refused():
+    with pytest.raises(CsvError, match="en-tête attendu"):
+        parse(b"1;;A\n")
+
+
+def test_limits_70_students_and_20_errors():
+    ok = HEADER + "".join(f"{i};;N{i}\n" for i in range(1, 71))
+    assert len(parse(ok.encode())) == 70
+    with pytest.raises(CsvError, match="71 étudiants"):
+        parse((ok + "71;;N71\n").encode())
+    with pytest.raises(CsvError) as error:
+        parse((HEADER + "x;;A\n" * 25).encode())
+    assert len(error.value.errors) == 21 and "5 autres" in error.value.errors[-1]

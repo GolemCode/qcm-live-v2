@@ -1,0 +1,34 @@
+# Environnement commun à la CI et aux agents (leçon 3 de la V1 : la machine d'Actions n'a ni uv
+# ni Chromium). Fichier protégé : la boucle ne peut pas le modifier (contrôle « garde »).
+name: Environnement QCM Live
+description: Python, uv, dépendances verrouillées et Chromium sans interface pour Playwright.
+inputs:
+  claude:
+    description: Installer aussi la CLI Claude Code (version épinglée).
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.12.17"
+        enable-cache: true
+    - name: Dépendances (lockfile strict)
+      shell: bash
+      run: uv sync --locked
+    - name: Version de Playwright (clé de cache)
+      id: pw
+      shell: bash
+      run: echo "version=$(uv run python -c 'import importlib.metadata as m; print(m.version("playwright"))')" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+    # Sans --with-deps : les bibliothèques de Chrome sont déjà sur ubuntu-24.04 (V1 : 11 min d'apt).
+    - name: Chromium sans interface
+      shell: bash
+      run: uv run playwright install --only-shell chromium
+    - name: CLI Claude Code (épinglée)
+      if: inputs.claude == 'true'
+      shell: bash
+      run: npm install -g @anthropic-ai/claude-code@2.1.332 && claude --version

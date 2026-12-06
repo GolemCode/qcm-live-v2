@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body_class %}phone{% endblock %}
+{% block nav %}<span class="band-info">{{ session.code }}</span>{% endblock %}
+{% block main %}
+<h1>Vous êtes {{ student.name }} ?</h1>
+<p>n° {{ student.number }}</p>
+<form method="post" class="stack">{% csrf_token %}<button type="submit">Oui, c'est moi</button></form>
+<p><a href="{% url 'phone' session.code %}">Non, revenir à la liste</a></p>
+{% endblock %}

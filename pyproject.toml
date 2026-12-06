@@ -1,0 +1,78 @@
+[project]
+name = "qcm-live"
+version = "2.0.0"
+description = "QCM d'évaluation en direct : questions au tableau, réponses sur téléphone."
+requires-python = ">=3.12"
+# Toutes les dépendances prévues par la SPEC sont déclarées dès le socle : pyproject.toml et
+# uv.lock sont protégés, la boucle ne peut pas en ajouter (voir PLAN.md, garde-fous).
+dependencies = [
+    "django>=6.0,<6.2",
+    "segno>=1.6",       # QR code de jonction (SES-05, CLA-04)
+    "waitress>=3",      # mode classe (CLA-01)
+    "whitenoise>=6",    # fichiers statiques en mode classe
+    "pillow>=11",       # contrôle des images (CNT-03)
+]
+
+[dependency-groups]
+dev = [
+    "django-stubs>=5.2",
+    "pyright>=1.1.400",
+    "pytest>=8.4",
+    "pytest-cov>=6",
+    "pytest-django>=4.11",
+    "pytest-playwright>=0.7",
+    "ruff>=0.12",
+    "zxing-cpp>=2.3",   # décodage des QR codes dans les tests
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers -p tests.spec_check"
+filterwarnings = [
+    # Interne à pytest-base-url (dépendance de pytest-playwright), sans effet ici.
+    "ignore:Session-scoped fixtures defined as instance methods:pytest.PytestRemovedIn10Warning",
+    # Les tests servent les fichiers statiques depuis static/, pas depuis collectstatic.
+    "ignore:No directory at:UserWarning",
+]
+markers = ["spec(id): rattache le test à une exigence de SPEC.md (ex. ETU-04)"]
+
+[tool.coverage.run]
+branch = true
+source = ["config", "quiz", "roster", "live"]
+omit = ["*/migrations/*", "config/wsgi.py"]
+
+[tool.coverage.report]
+fail_under = 90
+skip_covered = true
+show_missing = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "DJ", "SIM", "RUF"]
+# DJ008 : aucun admin, __str__ inutile. S101 : les assert ne servent qu'à guider le typage.
+ignore = ["DJ008", "S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "quiz", "roster", "live", "tests", "scripts"]
+
+[tool.ruff.lint.per-file-ignores]
+"*/models.py" = ["RUF012"]
+"*/forms.py" = ["RUF012"]
+"tests/**" = ["S105", "S106", "S603", "S607", "RUF001"]  # RUF001 : tiret demi-cadratin français voulu
+"scripts/**" = ["S603", "S607", "E501"]  # E501 : messages en français sur une ligne
+
+[tool.pyright]
+include = ["config", "quiz", "roster", "live", "tests", "scripts"]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"

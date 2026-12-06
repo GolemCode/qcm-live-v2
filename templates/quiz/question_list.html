@@ -1,0 +1,12 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Banque de questions</h1>
+<p><a class="button" href="{% url 'question_create' %}">Nouvelle question</a></p>
+{% for q in questions %}
+<article class="card">
+  <p class="label">{{ q.get_kind_display }}{% if q.scoring %} · barème {{ q.scoring }}{% endif %}</p>
+  <p class="statement">{{ q.text }}</p>
+  <ol class="letters">{% for c in q.choices.all %}<li{% if c.correct %} class="right"{% endif %}>{{ c.text }}{% if c.correct %} (juste){% endif %}</li>{% endfor %}</ol>
+</article>
+{% empty %}<p>La banque est vide.</p>{% endfor %}
+{% endblock %}

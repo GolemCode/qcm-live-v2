@@ -1,0 +1,11 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Importer un groupe</h1>
+<form method="post" enctype="multipart/form-data" class="stack">
+  {% csrf_token %}
+  <label for="{{ form.name.id_for_label }}">Nom du groupe</label>{{ form.name }}{{ form.name.errors }}
+  <label for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>{{ form.file }}
+  {% if form.file.errors %}<ul class="errors" role="alert">{% for e in form.file.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <button type="submit">Importer</button>
+</form>
+{% endblock %}

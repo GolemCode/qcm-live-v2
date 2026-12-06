@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Session {{ session.code }} — QCM Live{% endblock %}
+{% block body_class %}phone{% endblock %}
+{% block nav %}<span class="band-info">{{ session.code }}</span>{% endblock %}
+{% block main %}
+<h1>Choisissez votre nom</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<label for="search" class="search" hidden>Rechercher votre nom</label>
+<input id="search" type="search" class="search" autocomplete="off" hidden>
+<ul class="students" id="students">
+  {% for s in students %}
+  <li data-name="{{ s.name }}">{% if s.taken %}<span class="taken">{{ s.number }} · {{ s.name }} — déjà connecté</span>{% else %}<a href="{% url 'phone_confirm' session.code s.number %}">{{ s.number }} · {{ s.name }}</a>{% endif %}</li>
+  {% endfor %}
+</ul>
+<script src="{% static 'js/choose.js' %}"></script>
+{% endblock %}
