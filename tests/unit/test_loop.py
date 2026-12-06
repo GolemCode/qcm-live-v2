@@ -143,6 +143,11 @@ def test_checks_state():
     assert (
         checks_state([ok, {**ok, "name": "tests", "conclusion": "FAILURE"}], required) == "failure"
     )
+    api = [  # format de l'API check-runs : minuscules
+        {"name": "qualité", "status": "completed", "conclusion": "success"},
+        {"name": "tests", "status": "completed", "conclusion": "failure"},
+    ]
+    assert checks_state(api, required) == "failure"
 
 
 def test_fingerprint_and_slug():
