@@ -362,10 +362,13 @@ def cmd_portail_correcteur(args: argparse.Namespace) -> None:
         number = int(pr["headRefName"].split("/")[1].split("-")[0])
         if issue_attempts(number) < MAX_ATTEMPTS:
             logs = failure_logs(pr["headRefName"])
-            issue = gh_json("issue", "view", str(number), "--json", "number,title,body")
+            issue = gh_json("issue", "view", str(number), "--json", "number,title,body,comments")
+            audits = [c["body"] for c in issue["comments"] if c["body"].startswith("**Audit**")]
             (out_dir / "ticket.md").write_text(
                 f"# Ticket #{number} : {issue['title']}\n\n{issue['body']}\n\n"
-                f"## Échec des contrôles de la PR #{pr['number']} (2e essai)\n\n```\n{logs}\n```\n",
+                f"## Échec des contrôles de la PR #{pr['number']} (2e essai)\n\n"
+                + (f"### Dernier audit\n\n{audits[-1].split('<!--')[0]}\n\n" if audits else "")
+                + f"### Journaux des étapes en échec\n\n```\n{logs}\n```\n",
                 encoding="utf-8",
             )
             return output(action="retry", issue=number, branch=pr["headRefName"], pr=pr["number"])
