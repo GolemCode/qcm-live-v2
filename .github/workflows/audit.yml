@@ -60,8 +60,9 @@ jobs:
           DISABLE_AUTOUPDATER: "1"
         run: |
           start=$(date +%s)
-          timeout 35m claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$MODEL" --max-turns 60 \
-            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" > "$RUNNER_TEMP/result.json" || true
+          timeout 35m claude -p --model "$MODEL" --max-turns 60 \
+            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" \
+            < "$RUNNER_TEMP/prompt.md" > "$RUNNER_TEMP/result.json" || true
           echo "WALL=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
       - name: Verdict
         id: verdict
@@ -112,10 +113,10 @@ jobs:
           python3 - <<'PY'
           import json, subprocess, sys
           sys.path.insert(0, "scripts/loop")
-          from boucle import metrics, metrics_markdown
+          from boucle import load_result, metrics, metrics_markdown
           ctx = json.load(open("audit/contexte.json"))
           audit = json.load(open("audit/audit.json"))
-          note = metrics_markdown("auditeur", metrics(json.load(open("audit/result.json"))), ctx["wall"])
+          note = metrics_markdown("auditeur", metrics(load_result("audit/result.json")), ctx["wall"])
           lines = [f"**Audit** : verdict `{audit.get('verdict')}`."]
           lines += [f"- {r.get('gravite')} : {r.get('texte')}" for r in audit.get("reserves", [])]
           subprocess.run(["gh", "issue", "comment", str(ctx["ticket"]), "--body", "\n".join(lines) + "\n\n" + note], check=True)

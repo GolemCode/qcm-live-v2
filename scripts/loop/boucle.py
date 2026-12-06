@@ -124,6 +124,14 @@ def metrics_markdown(role: str, m: dict, wall_s: int) -> str:
     ).replace(",", " ")
 
 
+def load_result(path: str) -> dict:
+    """Résultat JSON de la CLI ; un agent qui n'a rien écrit compte comme une erreur."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"is_error": True, "result": "aucun résultat lisible de l'agent"}
+
+
 def hit_usage_limit(result: dict) -> bool:
     text = f"{result.get('result', '')} {result.get('api_error_status', '')}".lower()
     return bool(result.get("is_error")) and any(k in text for k in ("limit", "429", "quota"))
@@ -413,11 +421,7 @@ def failure_logs(branch: str) -> str:
 
 def cmd_publier_correcteur(args: argparse.Namespace) -> None:
     number, branch = args.issue, args.branch
-    result = (
-        json.loads(Path(args.result).read_text())
-        if Path(args.result).exists()
-        else {"is_error": True, "result": "aucun résultat"}
-    )
+    result = load_result(args.result)
     m = metrics(result)
     note = metrics_markdown("correcteur", m, args.wall)
     summary(note)
@@ -638,11 +642,7 @@ def cmd_publier_chasseur(args: argparse.Namespace) -> None:
         if Path(args.verdicts).exists()
         else []
     )
-    result = (
-        json.loads(Path(args.result).read_text())
-        if Path(args.result).exists()
-        else {"is_error": True}
-    )
+    result = load_result(args.result)
     known = gh_json("issue", "list", "--state", "all", "--limit", "500", "--json", "body")
     seen = {
         m for i in known for m in re.findall(r"<!-- empreinte:([0-9a-f]{16}) -->", i["body"] or "")

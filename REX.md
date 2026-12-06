@@ -66,3 +66,20 @@ Toute la SPEC de la V1 est la cible : je construis le socle, la boucle fait le r
 - **CLI Claude Code au lieu de `claude-code-action`** et **contrôles qui exécutent la version de `main`** : voir PLAN.md §2.9. Le second point est **un trou de sécurité que mon propre plan contenait**. Un contrôle qui exécute le code de la PR qu'il juge peut être affaibli par cette PR, même si le fichier de workflow, lui, est intouchable. C'est la vraie forme de la leçon 6 : protéger les workflows ne suffit pas, il faut protéger **tout ce qu'ils exécutent**.
 - **Toutes les dépendances prévues par la SPEC sont déclarées dès le socle** (segno, waitress, Pillow, zxing-cpp) : `pyproject.toml` et `uv.lock` sont protégés, et la boucle ne pourrait pas les ajouter.
 - **Le premier push va directement sur `main`**, avant que le ruleset existe : le dépôt est vide et rien n'est encore à protéger. Toute modification suivante passe par une PR.
+
+## 2. Mise en route de la boucle sur GitHub (6 décembre)
+
+### Ce qui a été vérifié sur Actions, et non supposé
+- **CI complète en 2 min**, Chromium compris, sans `--with-deps` : la leçon 3 est réglée.
+- **Le ruleset fonctionne** : les PR humaines #1 et #38 ont été fusionnées par GitHub seul, une fois les 5 contrôles verts.
+- **Le jeton OAuth n'est pas visible des commandes de l'agent.** Le workflow `diagnostic` fait lister par l'agent les **noms** des variables sensibles : seules `CLAUDE_CODE_EXECPATH` et `GIT_CONFIG_KEY_*` apparaissent. Hypothèse du plan vérifiée : **[imposé]**.
+
+### Ce que le diagnostic a trouvé
+- **Sans `bubblewrap`, la CLI refuse de démarrer** quand on lui demande de nettoyer les secrets. **Sans `socat`, le bac à sable des commandes ne démarre pas**, et l'agent ne peut lancer aucune commande. Ubuntu 24.04 restreint en plus les espaces de noms qu'utilise bubblewrap (AppArmor). Les trois réglages sont dans l'action commune. C'est la meilleure preuve de l'intérêt du diagnostic : **sans lui, la première nuit aurait produit 8 échecs identiques.** Bonne nouvelle quand même : l'outil échoue fermé, il ne tourne pas sans protection en silence.
+- **Le `GITHUB_TOKEN` ne peut ouvrir de PR que si le réglage « Allow GitHub Actions to create and approve pull requests » est actif.** Je l'avais désactivé par prudence en réglant les permissions. Trouvé en relisant, avant le premier cycle.
+- **Le secret manquait** alors qu'il était « normalement » en place. C'est la seule intervention humaine après le cadrage : `claude setup-token`, puis `gh secret set`.
+
+### Écarts au plan
+- **`config/settings.py` n'est plus protégé** : les images (CNT-03) et le mode classe (CLA-01) doivent le modifier. La CSP passe de **[imposé]** à **[détecté]** (audit et tests).
+- **Les cibles `make demo`, `demo-complete` et `classe` ont été posées à la main** : le Makefile est protégé, et la boucle n'aurait pas pu les ajouter. Même raison pour le ticket #37 (commande `qcm-live`, qui demande un point d'entrée dans `pyproject.toml`), étiqueté `hors-boucle`.
+- **84 exigences, 35 tickets**, groupés par fonctionnalité et créés dans l'ordre des dépendances : le correcteur prend le plus ancien.
