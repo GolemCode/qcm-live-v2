@@ -32,3 +32,12 @@ runs:
       if: inputs.claude == 'true'
       shell: bash
       run: npm install -g @anthropic-ai/claude-code@2.1.332 && claude --version
+    # Le nettoyage des secrets des commandes de l'agent (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB) exige
+    # bubblewrap et socat ; Ubuntu 24.04 restreint les espaces de noms qu'il utilise (AppArmor).
+    - name: Bac à sable des commandes de l'agent (bubblewrap)
+      if: inputs.claude == 'true'
+      shell: bash
+      run: |
+        sudo apt-get install -y -qq bubblewrap socat >/dev/null
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        bwrap --ro-bind / / true && echo "bubblewrap opérationnel"
