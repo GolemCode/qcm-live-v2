@@ -119,6 +119,8 @@ def test_unknown_code_and_taken_student_refused(launched: Session, new_phone, ba
 def test_reload_and_code_again_keep_identity(launched: Session, new_phone, base):
     phone = new_phone()
     identify(phone, base, launched.code, "2 · MARTIN Paul")
+    # Wait for the confirmation POST and its redirect to settle before reloading.
+    expect(phone.locator("footer")).to_have_text("MARTIN Paul · n° 2")
     phone.reload()
     expect(phone.locator("footer")).to_have_text("MARTIN Paul · n° 2")
     phone.goto(base + "/")
