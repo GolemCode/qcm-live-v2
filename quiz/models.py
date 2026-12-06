@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import unicodedata
 from typing import TYPE_CHECKING
 
 from django.db import models
+from django.db.models import Case, QuerySet, When
 
 from quiz.scoring import Item, parse_scoring
 
@@ -56,6 +58,12 @@ class Choice(models.Model):
         ordering = ["position"]
 
 
+def title_key(title: str) -> str:
+    """Clé de tri d'un titre, sans majuscules ni accents (BAN-14)."""
+    text = unicodedata.normalize("NFKD", title.casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
 class Quiz(models.Model):
     title = models.CharField(max_length=200)
     questions = models.ManyToManyField(Question, through="QuizItem", related_name="quizzes")
@@ -68,6 +76,13 @@ class Quiz(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+    @staticmethod
+    def by_title(quizzes: QuerySet[Quiz]) -> QuerySet[Quiz]:
+        """Les QCM triés par titre, sans majuscules ni accents (BAN-14)."""
+        rows = sorted(quizzes.values_list("title", "pk"), key=lambda r: (title_key(r[0]), r[1]))
+        rank = [When(pk=pk, then=i) for i, (_, pk) in enumerate(rows)]
+        return quizzes.order_by(Case(*rank, default=len(rows)), "pk")
 
     def ordered_questions(self) -> list[Question]:
         items = self.items.select_related("question").prefetch_related("question__choices")
