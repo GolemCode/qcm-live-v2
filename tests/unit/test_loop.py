@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 from scripts.loop.boucle import (
@@ -99,6 +100,8 @@ def test_metrics_and_markdown():
     }
     text = metrics_markdown("correcteur", m, 300)
     assert text.startswith("<!-- mesure:correcteur {")
+    payload = text.split(" ", 2)[2].split(" -->")[0]
+    assert json.loads(payload)["sortie"] == 2000
     assert "55 010 tokens" in text and "`claude-opus-5-5`" in text
     assert metrics({})["modèle"] == "inconnu"
 
