@@ -110,16 +110,17 @@ jobs:
     if: always() && needs.agent.result != 'skipped' && needs.portail.outputs.action != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Écritures avec BOUCLE_TOKEN (jeton à grain fin : contenu, PR, tickets ; SANS la permission
+    # Workflows). Avec le GITHUB_TOKEN, les contrôles `pull_request` d'une PR attendent une
+    # approbation humaine, et ceux lancés par workflow_dispatch ne comptent pas pour le ruleset.
     permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      actions: write # lancer les contrôles sur la branche
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.BOUCLE_TOKEN }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sortie
@@ -139,9 +140,9 @@ jobs:
             git fetch "$RUNNER_TEMP/sortie/commits.bundle" HEAD
             git checkout --detach FETCH_HEAD
           fi
-      - name: Publication (garde, push, PR, contrôles, fusion automatique, mesures)
+      - name: Publication (garde, push, PR, fusion automatique, mesures)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BOUCLE_TOKEN }}
         run: |
           python3 "$RUNNER_TEMP/boucle.py" publier-correcteur \
             --issue "${{ needs.portail.outputs.issue }}" --pr "${{ needs.portail.outputs.pr || 0 }}" \

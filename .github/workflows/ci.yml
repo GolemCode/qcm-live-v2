@@ -1,6 +1,6 @@
 # Contrôles requis pour fusionner dans main (ruleset) : qualité, tests, preuve-rouge, garde.
-# Les PR de la boucle, ouvertes avec le GITHUB_TOKEN, ne déclenchent pas `pull_request` : le job
-# de publication les lance par workflow_dispatch sur leur branche.
+# Les PR de la boucle sont ouvertes avec BOUCLE_TOKEN, donc déclenchent `pull_request` comme
+# une PR humaine. (Un lancement par workflow_dispatch ne compte pas pour le ruleset : vérifié.)
 name: CI
 
 on:
