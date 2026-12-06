@@ -85,8 +85,9 @@ jobs:
           DISABLE_AUTOUPDATER: "1"
         run: |
           start=$(date +%s)
-          timeout 65m claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$MODEL" --max-turns 150 \
-            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" > "$RUNNER_TEMP/result.json" || true
+          timeout 65m claude -p --model "$MODEL" --max-turns 150 \
+            --output-format json --allowedTools "Bash,Read,Edit,Write,Glob,Grep" \
+            < "$RUNNER_TEMP/prompt.md" > "$RUNNER_TEMP/result.json" || true
           echo "wall=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
       - name: Commits produits
         if: always()

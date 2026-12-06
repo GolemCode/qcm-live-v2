@@ -10,6 +10,7 @@ from scripts.loop.boucle import (
     hit_usage_limit,
     is_protected,
     junit_outcomes,
+    load_result,
     metrics,
     metrics_markdown,
     night_start_utc,
@@ -167,3 +168,12 @@ def test_night_starts_at_18h_paris():
     assert night_start_utc(datetime(2026, 12, 6, 23, 0, tzinfo=PARIS)) == "2026-12-06T17:00:00Z"
     assert night_start_utc(datetime(2026, 12, 7, 3, 0, tzinfo=PARIS)) == "2026-12-06T17:00:00Z"
     assert night_start_utc(datetime(2026, 7, 7, 3, 0, tzinfo=PARIS)) == "2026-07-06T16:00:00Z"
+
+
+def test_unreadable_result_counts_as_error(tmp_path):
+    empty = tmp_path / "result.json"
+    empty.write_text("")
+    assert load_result(str(empty))["is_error"]
+    assert load_result(str(tmp_path / "absent.json"))["is_error"]
+    empty.write_text('{"num_turns": 3}')
+    assert load_result(str(empty)) == {"num_turns": 3}
