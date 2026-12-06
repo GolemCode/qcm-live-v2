@@ -90,9 +90,10 @@ def test_scoring_directives_and_choice_points(teacher_page: Page, base):
 def test_quizzes_sorted_by_title_ignoring_case_and_accents(teacher_page: Page, base):
     page = teacher_page
     q = factories.question("Q", [("a", True), ("b", False)])
-    for title in ["zoologie", "Écologie", "Biologie", "algèbre", "Électricité", "eau"]:
+    # « effet » entre « Écologie » et « Électricité » : accents conservés, il passerait avant.
+    for title in ["zoologie", "Écologie", "Biologie", "algèbre", "Électricité", "effet"]:
         factories.quiz(title, [q])
-    expected = ["algèbre", "Biologie", "eau", "Écologie", "Électricité", "zoologie"]
+    expected = ["algèbre", "Biologie", "Écologie", "effet", "Électricité", "zoologie"]
     page.goto(base + "/enseignant/banque/qcm/")
     expect(page.locator("main ul li")).to_have_text(expected)
     page.goto(base + "/enseignant/sessions/lancer/")
