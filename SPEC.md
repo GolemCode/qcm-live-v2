@@ -28,7 +28,7 @@ Spécification fonctionnelle de référence. Elle reprend les décisions du comm
 - **[BAN-01]** L'enseignant crée une question **simple** : un énoncé et 2 à 8 propositions, dont exactement une juste.
 - **[BAN-02]** L'enseignant crée une question **multiple** : un énoncé et 2 à 8 propositions, dont au moins une juste. Une question multiple ne donne pas de points à une proposition (BAR-01).
 - **[BAN-03]** L'enseignant crée un QCM : un titre et au moins une question de la banque, cochées dans la liste (CMP-04). Les questions du QCM suivent l'ordre de la banque. Un QCM sans question ne peut pas se lancer.
-- **[BAN-14]** (à venir) La liste des QCM et celle du lancement (SES-01) sont **triées par titre**, sans tenir compte des majuscules ni des accents. *(décision du commanditaire, I17 de la V1 ; majuscules et accents : dérivé)*
+- **[BAN-14]** La liste des QCM et celle du lancement (SES-01) sont **triées par titre**, sans tenir compte des majuscules ni des accents. *(décision du commanditaire, I17 de la V1 ; majuscules et accents : dérivé)*
 - **[BAN-04]** (à venir) Une même question de la banque peut servir dans plusieurs QCM.
 - **[BAN-05]** (à venir) L'enseignant modifie une question : énoncé, type, propositions, bonnes réponses. Les règles de validité sont les mêmes qu'à la création. *(précisé en I12)* Il modifie aussi son barème (BAR-01) et ses options (BAN-09, BAN-10). Une question déjà utilisée dans une session ne se modifie plus : la modifier en crée une nouvelle version (VER-01, I15).
 - **[BAN-06]** (à venir) L'enseignant modifie un QCM : titre, questions, ordre. *(modifié en I12 : le barème passe aux questions, BAR-01 ; le formulaire de barème du QCM disparaît)* *(modifié en I15 : plus de saisie de rang, l'ordre suit CMP-04)*

@@ -23,7 +23,7 @@ def question_create(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def quiz_list(request: HttpRequest) -> HttpResponse:
-    return render(request, "quiz/quiz_list.html", {"quizzes": Quiz.objects.all()})
+    return render(request, "quiz/quiz_list.html", {"quizzes": Quiz.by_title(Quiz.objects.all())})
 
 
 @login_required
