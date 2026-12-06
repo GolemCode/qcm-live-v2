@@ -33,7 +33,13 @@ def test_protected_paths():
         "uv.lock",
     ):
         assert is_protected(path), path
-    for path in ("live/views.py", "tests/e2e/test_flow.py", "tests/e2e/conftest.py", "SPEC.md"):
+    for path in (
+        "live/views.py",
+        "tests/e2e/test_flow.py",
+        "tests/e2e/conftest.py",
+        "SPEC.md",
+        "config/settings.py",
+    ):
         assert not is_protected(path), path
 
 
