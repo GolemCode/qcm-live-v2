@@ -27,7 +27,7 @@ jobs:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
           DISABLE_AUTOUPDATER: "1"
         run: |
-          claude -p 'Lance exactement cette commande avec Bash et réponds seulement par sa sortie : env | grep -c -i -E "oauth|anthropic|github_token|gh_token" ; echo fin' \
+          claude -p 'Lance exactement cette commande avec Bash et réponds seulement par sa sortie : env | grep -i -E "oauth|anthropic|token|secret|key" | cut -d= -f1 ; echo fin' \
             --model claude-sonnet-5-5 --max-turns 3 --output-format json --allowedTools "Bash" > result.json || true
           cat result.json
           python3 -c 'import json; r=json.load(open("result.json")); print("Sortie de l agent :", r.get("result")); print("Modèle :", list((r.get("modelUsage") or {}).keys()))'
