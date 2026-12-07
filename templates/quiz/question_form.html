@@ -1,6 +1,6 @@
 {% extends "teacher.html" %}
 {% block main %}
-<h1>Nouvelle question</h1>
+<h1>{% if editing %}Modifier la question{% else %}Nouvelle question{% endif %}</h1>
 <form method="post" class="stack">
   {% csrf_token %}
   {% include "form_errors.html" %}

@@ -22,6 +22,16 @@ def question_create(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+def question_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    question = get_object_or_404(Question, pk=pk)
+    form = QuestionForm(request.POST or None, instance=question)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("question_list")
+    return render(request, "quiz/question_form.html", {"form": form, "editing": True})
+
+
+@login_required
 def quiz_list(request: HttpRequest) -> HttpResponse:
     return render(request, "quiz/quiz_list.html", {"quizzes": Quiz.by_title(Quiz.objects.all())})
 

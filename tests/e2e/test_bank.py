@@ -98,3 +98,86 @@ def test_quizzes_sorted_by_title_ignoring_case_and_accents(teacher_page: Page, b
     expect(page.locator("main ul li")).to_have_text(expected)
     page.goto(base + "/enseignant/sessions/lancer/")
     expect(page.get_by_label("QCM").locator("option:not([value=''])")).to_have_text(expected)
+
+
+def edit_question(page: Page, base: str, text: str) -> None:
+    page.goto(base + "/enseignant/banque/")
+    link = page.locator(".card", has_text=text).get_by_role("link", name="Modifier")
+    expect(link).to_be_visible()
+    link.click()
+
+
+@pytest.mark.spec("BAN-04")
+def test_question_shared_between_quizzes(teacher_page: Page, base):
+    page = teacher_page
+    factories.question("Partagée", [("a", True), ("b", False)])
+    factories.question("Seule", [("a", True), ("b", False)])
+    for title, checked in [("Premier", ["Partagée"]), ("Second", ["Seule", "Partagée"])]:
+        page.goto(base + "/enseignant/banque/qcm/nouveau/")
+        page.get_by_label("Titre").fill(title)
+        for label in checked:
+            page.get_by_label(label).check()
+        page.get_by_role("button", name="Enregistrer").click()
+        expect(page.get_by_role("heading", name=title)).to_be_visible()
+    assert Question.objects.filter(text="Partagée").count() == 1
+    # Une seule question : la modifier change les deux QCM.
+    edit_question(page, base, "Partagée")
+    page.get_by_label("Énoncé").fill("Partagée, modifiée")
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    shared = ["Partagée, modifiée"]
+    for title, expected in [("Premier", shared), ("Second", [*shared, "Seule"])]:
+        page.goto(base + f"/enseignant/banque/qcm/{Quiz.objects.get(title=title).pk}/")
+        expect(page.locator("main ol li")).to_have_text(expected)
+
+
+@pytest.mark.spec("BAN-05")
+def test_edit_question_same_rules_as_creation(teacher_page: Page, base):
+    page = teacher_page
+    q = factories.question("Capitale ?", [("Lyon", False), ("Paris", True), ("Nice", False)])
+    q.choices.filter(text="Lyon").update(points="-1")
+    Question.objects.filter(pk=q.pk).update(scoring="b=2")
+    session = factories.session(factories.quiz("Géographie", [q]), factories.group("G", ["Ana"]))
+    edit_question(page, base, "Capitale ?")
+    # Le formulaire montre la question telle qu'enregistrée, barème compris.
+    expect(page.get_by_role("heading", name="Modifier la question")).to_be_visible()
+    expect(page.get_by_label("Choix simple")).to_be_checked()
+    expect(page.get_by_label("Énoncé")).to_have_value("Capitale ?")
+    expect(page.get_by_label("Barème (AMC)")).to_have_value("b=2")
+    expect(page.get_by_label("Proposition 3", exact=True)).to_have_value("Nice")
+    expect(page.get_by_label("Juste 2", exact=True)).to_be_checked()
+    expect(page.get_by_label("Points 1", exact=True)).to_have_value("-1.000")
+    # Mêmes règles qu'à la création.
+    page.get_by_label("Juste 1", exact=True).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_role("alert")).to_contain_text("exactement une proposition juste")
+    page.get_by_label("Barème (AMC)").fill("b=2,x=1")
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_text("Directive inconnue : « x=1 ».")).to_be_visible()
+    # Type, énoncé, propositions, bonnes réponses et barème changent.
+    page.get_by_label("Choix multiple").check()
+    page.get_by_label("Énoncé").fill("Villes de France ?")
+    page.get_by_label("Barème (AMC)").fill("b=3,m=-1")
+    page.get_by_label("Points 1", exact=True).fill("")
+    page.get_by_label("Proposition 2", exact=True).fill("Berlin")
+    page.get_by_label("Juste 2", exact=True).uncheck()
+    page.get_by_label("Proposition 3", exact=True).fill("")
+    page.get_by_label("Proposition 4", exact=True).fill("Marseille")
+    page.get_by_label("Juste 4", exact=True).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    card = page.locator(".card", has_text="Villes de France ?")
+    expect(card).to_contain_text("Choix multiple · barème b=3,m=-1")
+    expect(card.locator("li")).to_have_text(["Lyon (juste)", "Berlin", "Marseille (juste)"])
+    expect(page.locator(".card")).to_have_count(1)
+    q.refresh_from_db()
+    assert q.kind == Question.MULTIPLE
+    assert [(c.text, c.correct, c.points) for c in q.choices.all()] == [
+        ("Lyon", True, None),
+        ("Berlin", False, None),
+        ("Marseille", True, None),
+    ]
+    # La session déjà lancée garde sa copie figée.
+    session.refresh_from_db()
+    assert session.questions[0]["text"] == "Capitale ?"
+    assert [c["text"] for c in session.questions[0]["choices"]] == ["Lyon", "Paris", "Nice"]
