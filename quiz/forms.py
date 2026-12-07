@@ -11,7 +11,11 @@ MAX_CHOICES = 8
 
 def instance_initial(question: Question) -> dict:
     """Valeurs du formulaire pour une question enregistrée (BAN-05)."""
-    initial = {"kind": question.kind, "text": question.text, "scoring": question.scoring}
+    initial: dict[str, object] = {
+        "kind": question.kind,
+        "text": question.text,
+        "scoring": question.scoring,
+    }
     for i, choice in enumerate(question.choices.all(), 1):
         initial[f"choice_{i}"] = choice.text
         initial[f"correct_{i}"] = choice.correct
