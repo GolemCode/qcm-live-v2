@@ -4,8 +4,8 @@ name: Chasseur
 
 on:
   schedule:
-    - cron: "15 21 * * *" # 22 h 15, heure de Paris (hiver)
-    - cron: "15 2 * * *" # 3 h 15
+    # Plusieurs créneaux, car le cron en saute ; le portail plafonne à 2 chasses par nuit.
+    - cron: "17 21,22,23,1,2,3 * * *" # 22 h 17 à 4 h 17, heure de Paris (hiver)
   workflow_dispatch:
 
 concurrency:
