@@ -1,10 +1,15 @@
-# Correcteur de la boucle : un ticket à la fois. Le cron (la nuit seulement) sert de file
-# d'attente. Trois jobs : portail sans IA → agent sans jeton en écriture → publication sans IA.
+# Correcteur de la boucle : un ticket à la fois, la nuit (le portail refuse hors de 22 h-7 h).
+# Trois jobs : portail sans IA → agent sans jeton en écriture → publication sans IA.
+# Le cron d'Actions saute la plupart de ses passages (nuit du 6 décembre : 1 sur 18) : chaque
+# fin de CI sur main (fusion) ou d'audit (PR de la boucle) relance donc le correcteur.
 name: Correcteur
 
 on:
   schedule:
-    - cron: "*/30 21-23,0-5 * * *" # de 22 h à 7 h, heure de Paris (hiver)
+    - cron: "7,37 21-23,0-5 * * *" # amorce ; minutes creuses, moins sautées qu'à :00 et :30
+  workflow_run:
+    workflows: [CI, Audit]
+    types: [completed]
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +24,10 @@ env:
 
 jobs:
   portail:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') ||
+      (github.event.workflow_run.name == 'Audit' && startsWith(github.event.workflow_run.head_branch, 'boucle/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -39,7 +48,7 @@ jobs:
         id: portail
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/loop/boucle.py portail-correcteur --out boucle
+        run: python3 scripts/loop/boucle.py portail-correcteur --out boucle ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.portail.outputs.action != 'none'
         with:

@@ -248,6 +248,12 @@ def night_start_utc(now: datetime | None = None) -> str:
     return start.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def is_night(now: datetime | None = None) -> bool:
+    """La boucle travaille de 22 h à 7 h, heure de Paris (décision du commanditaire)."""
+    hour = (now or datetime.now(PARIS)).astimezone(PARIS).hour
+    return hour >= 22 or hour < 7
+
+
 def comments_since(since: str) -> list[dict]:
     pages = gh_json(
         "api", "--paginate", "--slurp", f"repos/{repo()}/issues/comments?since={since}&per_page=100"
@@ -327,6 +333,8 @@ def open_issues() -> list[dict]:
 def cmd_portail_correcteur(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if not args.force and not is_night():
+        return output(action="none", reason="hors de la nuit")
     since = night_start_utc()
     comments = comments_since(since)
     if any("<!-- boucle:limite -->" in c["body"] for c in comments):
@@ -729,6 +737,7 @@ def main() -> None:
     sub = parser.add_subparsers(required=True)
     p = sub.add_parser("portail-correcteur")
     p.add_argument("--out", default="boucle")
+    p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_portail_correcteur)
     p = sub.add_parser("publier-correcteur")
     for name in ("--issue", "--pr", "--wall"):

@@ -9,6 +9,7 @@ from scripts.loop.boucle import (
     fingerprint,
     forbidden_paths,
     hit_usage_limit,
+    is_night,
     is_protected,
     junit_outcomes,
     load_result,
@@ -185,3 +186,10 @@ def test_unreadable_result_counts_as_error(tmp_path):
     assert load_result(str(tmp_path / "absent.json"))["is_error"]
     empty.write_text('{"num_turns": 3}')
     assert load_result(str(empty)) == {"num_turns": 3}
+
+
+def test_night_window_paris():
+    assert is_night(datetime(2026, 12, 6, 22, 0, tzinfo=PARIS))
+    assert is_night(datetime(2026, 12, 7, 6, 59, tzinfo=PARIS))
+    assert not is_night(datetime(2026, 12, 7, 7, 0, tzinfo=PARIS))
+    assert not is_night(datetime(2026, 12, 6, 21, 59, tzinfo=PARIS))
