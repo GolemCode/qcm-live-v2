@@ -9,6 +9,16 @@ from quiz.scoring import ScoringError, parse_scoring
 MAX_CHOICES = 8
 
 
+def instance_initial(question: Question) -> dict:
+    """Valeurs du formulaire pour une question enregistrée (BAN-05)."""
+    initial = {"kind": question.kind, "text": question.text, "scoring": question.scoring}
+    for i, choice in enumerate(question.choices.all(), 1):
+        initial[f"choice_{i}"] = choice.text
+        initial[f"correct_{i}"] = choice.correct
+        initial[f"points_{i}"] = choice.points
+    return initial
+
+
 class QuestionForm(forms.Form):
     kind = forms.ChoiceField(label="Type", choices=Question.KINDS, widget=forms.RadioSelect)
     text = forms.CharField(label="Énoncé", widget=forms.Textarea(attrs={"rows": 3}))
@@ -19,7 +29,10 @@ class QuestionForm(forms.Form):
         help_text="Par exemple b=2,m=-0.5 ; vide : b=1, m=0, v=0.",
     )
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, instance: Question | None = None, **kwargs) -> None:
+        self.instance = instance
+        if instance is not None:
+            kwargs["initial"] = instance_initial(instance)
         super().__init__(*args, **kwargs)
         for i in range(1, MAX_CHOICES + 1):
             self.fields[f"choice_{i}"] = forms.CharField(
@@ -75,9 +88,16 @@ class QuestionForm(forms.Form):
     @transaction.atomic
     def save(self) -> Question:
         data = self.cleaned_data
-        question = Question.objects.create(
-            kind=data["kind"], text=data["text"].strip(), scoring=data["scoring"]
-        )
+        fields = {"kind": data["kind"], "text": data["text"].strip(), "scoring": data["scoring"]}
+        if self.instance is None:
+            question = Question.objects.create(**fields)
+        else:
+            # Modification sur place (BAN-05) : les sessions gardent leur copie figée.
+            question = self.instance
+            for name, value in fields.items():
+                setattr(question, name, value)
+            question.save()
+            question.choices.all().delete()
         Choice.objects.bulk_create(
             Choice(question=question, position=i, text=text, correct=ok, points=points)
             for i, (text, ok, points) in enumerate(data["filled"])
