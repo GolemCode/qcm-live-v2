@@ -8,9 +8,14 @@ from quiz.models import Choice, Question, Quiz, QuizItem
 from roster.models import Group, Student
 
 
-def question(text: str, choices: list[tuple[str, bool]], *, multiple=False, scoring="") -> Question:
+def question(
+    text: str, choices: list[tuple[str, bool]], *, multiple=False, scoring="", none_of_these=False
+) -> Question:
     q = Question.objects.create(
-        text=text, kind=Question.MULTIPLE if multiple else Question.SINGLE, scoring=scoring
+        text=text,
+        kind=Question.MULTIPLE if multiple else Question.SINGLE,
+        scoring=scoring,
+        none_of_these=none_of_these,
     )
     for i, (label, ok) in enumerate(choices):
         Choice.objects.create(question=q, position=i, text=label, correct=ok)

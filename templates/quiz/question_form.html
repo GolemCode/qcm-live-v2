@@ -18,6 +18,8 @@
       </tr>{% endfor %}
     </tbody>
   </table>
+  <label>{{ form.none_of_these }} {{ form.none_of_these.label }}</label>
+  <small>{{ form.none_of_these.help_text }}</small>
   <button type="submit">Enregistrer</button>
 </form>
 {% endblock %}

@@ -86,6 +86,46 @@ def test_scoring_directives_and_choice_points(teacher_page: Page, base):
     assert [str(c.points) for c in question.choices.all()] == ["None", "-2.000"]
 
 
+NONE = "Aucune de ces réponses n'est correcte"
+NONE_BOX = f"Proposer « {NONE} »"
+
+
+@pytest.mark.spec("BAN-09")
+def test_none_of_these_checkbox_for_multiple_questions(teacher_page: Page, base):
+    page = teacher_page
+    page.goto(base + "/enseignant/banque/questions/nouvelle/")
+    expect(page.get_by_label(NONE_BOX)).not_to_be_checked()
+    # Sans la case, une question multiple a au moins une proposition juste.
+    fill_question(page, base, "Choix multiple", "Pairs ?", [("1", False), ("3", False)])
+    expect(page.get_by_role("alert")).to_contain_text("au moins une proposition juste")
+    # Avec la case, « Aucune… » est juste quand aucune autre ne l'est.
+    page.get_by_label(NONE_BOX).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    card = page.locator(".card", has_text="Pairs ?")
+    expect(card.locator("li")).to_have_text(["1", "3", f"{NONE} (juste)"])
+    # Elle reste en dernier et n'est pas juste si une autre l'est ; hors des 8 propositions.
+    eight = [(str(i), i == 2) for i in range(1, 9)]
+    fill_question(page, base, "Choix multiple", "Huit ?", eight)
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    page.locator(".card", has_text="Huit ?").get_by_role("link", name="Modifier").click()
+    expect(page.get_by_label(NONE_BOX)).not_to_be_checked()
+    page.get_by_label(NONE_BOX).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    labels = [str(i) for i in range(1, 9)]
+    labels[1] = "2 (juste)"
+    expect(page.locator(".card", has_text="Huit ?").locator("li")).to_have_text([*labels, NONE])
+    page.locator(".card", has_text="Huit ?").get_by_role("link", name="Modifier").click()
+    expect(page.get_by_label(NONE_BOX)).to_be_checked()
+    # Une question simple ne la propose pas.
+    page.get_by_label("Choix simple").check()
+    page.get_by_role("button", name="Enregistrer").click()
+    alert = page.get_by_role("alert")
+    expect(alert).to_contain_text(f"Seule une question multiple propose « {NONE} »")
+    assert [q.none_of_these for q in Question.objects.order_by("pk")] == [True, True]
+
+
 @pytest.mark.spec("BAN-14")
 def test_quizzes_sorted_by_title_ignoring_case_and_accents(teacher_page: Page, base):
     page = teacher_page
