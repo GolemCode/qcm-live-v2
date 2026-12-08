@@ -128,15 +128,20 @@ class QuizForm(forms.Form):
     @transaction.atomic
     def save(self) -> Quiz:
         title = self.cleaned_data["title"].strip()
+        kept: list[int] = []
         if self.instance is None:
             quiz = Quiz.objects.create(title=title)
         else:
             quiz = self.instance
             quiz.title = title
             quiz.save()
+            kept = [q.pk for q in quiz.ordered_questions()]
             quiz.items.all().delete()
-        # Ordre de la banque (CMP-04) : les questions cochées, dans leur ordre de création.
-        chosen = sorted(self.cleaned_data["questions"], key=lambda q: (q.created_at, q.pk))
+        # CMP-04 : les questions gardées restent dans leur ordre, puis les ajouts
+        # dans l'ordre de la banque (ordre de création) ; à la création, ce dernier seul.
+        bank = sorted(self.cleaned_data["questions"], key=lambda q: (q.created_at, q.pk))
+        chosen = [q for pk in kept for q in bank if q.pk == pk]
+        chosen += [q for q in bank if q.pk not in kept]
         QuizItem.objects.bulk_create(
             QuizItem(quiz=quiz, question=q, position=i) for i, q in enumerate(chosen)
         )
