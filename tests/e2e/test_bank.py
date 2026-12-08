@@ -60,7 +60,7 @@ def test_quiz_title_and_checked_questions_in_bank_order(teacher_page: Page, base
     page.get_by_label("Première").check()
     page.get_by_role("button", name="Enregistrer").click()
     expect(page.get_by_role("heading", name="Sans question")).to_be_visible()
-    expect(page.locator("main ol li")).to_have_text(["Première", "Troisième"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Première", "Troisième"])
     assert [q.pk for q in Quiz.objects.get().ordered_questions()] == [first.pk, third.pk]
     # Un QCM sans question n'est pas proposé au lancement.
     Quiz.objects.create(title="Vide")
@@ -128,7 +128,7 @@ def test_question_shared_between_quizzes(teacher_page: Page, base):
     shared = ["Partagée, modifiée"]
     for title, expected in [("Premier", shared), ("Second", [*shared, "Seule"])]:
         page.goto(base + f"/enseignant/banque/qcm/{Quiz.objects.get(title=title).pk}/")
-        expect(page.locator("main ol li")).to_have_text(expected)
+        expect(page.locator("main ol li .statement")).to_have_text(expected)
 
 
 @pytest.mark.spec("BAN-05")
@@ -214,7 +214,7 @@ def test_edit_quiz_title_questions_and_order(teacher_page: Page, base):
     page.get_by_label("Deuxième").check()
     page.get_by_role("button", name="Enregistrer").click()
     expect(page.get_by_role("heading", name="Révisions de juin")).to_be_visible()
-    expect(page.locator("main ol li")).to_have_text(["Deuxième", "Troisième"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Deuxième", "Troisième"])
     qz.refresh_from_db()
     assert qz.title == "Révisions de juin"
     assert [q.pk for q in qz.ordered_questions()] == [second.pk, third.pk]
@@ -258,11 +258,11 @@ def test_remove_question_from_one_quiz_only(teacher_page: Page, base):
     expect(button).to_be_visible()
     button.click()
     expect(page.get_by_role("heading", name="Premier")).to_be_visible()
-    expect(page.locator("main ol li")).to_have_text(["Gardée"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Gardée"])
     # Elle reste dans la banque et dans l'autre QCM.
     assert Question.objects.filter(pk=shared.pk).exists()
     assert [q.pk for q in second.ordered_questions()] == [shared.pk]
     page.goto(base + "/enseignant/banque/")
     expect(page.locator(".card", has_text="Partagée")).to_have_count(1)
     open_quiz(page, base, "Second")
-    expect(page.locator("main ol li")).to_have_text(["Partagée"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Partagée"])

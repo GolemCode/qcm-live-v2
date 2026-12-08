@@ -1,6 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from quiz.forms import QuestionForm, QuizForm
 from quiz.models import Question, Quiz
@@ -43,6 +44,25 @@ def quiz_create(request: HttpRequest) -> HttpResponse:
         quiz = form.save()
         return redirect("quiz_detail", quiz.pk)
     return render(request, "quiz/quiz_form.html", {"form": form})
+
+
+@login_required
+def quiz_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    quiz = get_object_or_404(Quiz, pk=pk)
+    form = QuizForm(request.POST or None, instance=quiz)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("quiz_detail", quiz.pk)
+    return render(request, "quiz/quiz_form.html", {"form": form, "editing": True})
+
+
+@login_required
+@require_POST
+def quiz_remove(request: HttpRequest, pk: int, question: int) -> HttpResponse:
+    """Retire une question de ce seul QCM ; elle reste dans la banque (CMP-05)."""
+    quiz = get_object_or_404(Quiz, pk=pk)
+    quiz.items.filter(question_id=question).delete()
+    return redirect("quiz_detail", quiz.pk)
 
 
 @login_required

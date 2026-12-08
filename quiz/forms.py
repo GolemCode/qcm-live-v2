@@ -118,9 +118,23 @@ class QuizForm(forms.Form):
         error_messages={"required": "Cochez au moins une question."},
     )
 
+    def __init__(self, *args, instance: Quiz | None = None, **kwargs) -> None:
+        self.instance = instance
+        if instance is not None:
+            # Modification (BAN-06) : le titre et les questions cochées du QCM.
+            kwargs["initial"] = {"title": instance.title, "questions": instance.questions.all()}
+        super().__init__(*args, **kwargs)
+
     @transaction.atomic
     def save(self) -> Quiz:
-        quiz = Quiz.objects.create(title=self.cleaned_data["title"].strip())
+        title = self.cleaned_data["title"].strip()
+        if self.instance is None:
+            quiz = Quiz.objects.create(title=title)
+        else:
+            quiz = self.instance
+            quiz.title = title
+            quiz.save()
+            quiz.items.all().delete()
         # Ordre de la banque (CMP-04) : les questions cochées, dans leur ordre de création.
         chosen = sorted(self.cleaned_data["questions"], key=lambda q: (q.created_at, q.pk))
         QuizItem.objects.bulk_create(
