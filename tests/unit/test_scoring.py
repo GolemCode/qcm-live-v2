@@ -23,6 +23,19 @@ def test_parse_refuses_unknown_or_computed(text):
         parse_scoring(text)
 
 
+@pytest.mark.parametrize("value", ["1_0", "٣", "２", "1_000.5", "١.٥", ".5x", "+-1"])
+def test_parse_refuses_values_that_are_not_plain_decimal_numbers(value):
+    with pytest.raises(ScoringError, match="Valeur non numérique"):
+        parse_scoring(f"b={value}")
+
+
+@pytest.mark.parametrize(
+    ("value", "number"), [("10", "10"), ("-0.5", "-0.5"), ("+2", "2"), (".5", "0.5")]
+)
+def test_parse_accepts_plain_decimal_numbers(value, number):
+    assert parse_scoring(f"b={value}") == {"b": D(number)}
+
+
 def test_single_default():
     item = single()
     assert (score(item, {0}), score(item, {1}), score(item, set())) == (1, 0, 0)
