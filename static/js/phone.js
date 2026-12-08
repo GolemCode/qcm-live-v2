@@ -63,6 +63,7 @@
     none = data.choices.find((c) => c.none)?.id ?? null;
     chosen = new Set(data.answer);
     status.textContent = data.answer.length ? "Réponse enregistrée" : "";
+    document.getElementById("shape").textContent = data.shape;
     document.getElementById("color").textContent = `Couleur ${data.color}`;
     const list = document.getElementById("choices");
     list.replaceChildren(...data.choices.map((c) => {

@@ -31,10 +31,13 @@
         const number = document.createElement("span");
         number.className = "number";
         number.textContent = q.color;
+        const shape = document.createElement("span");
+        shape.className = "shape";
+        shape.textContent = q.shape;
         const text = document.createElement("p");
         text.className = "statement";
         text.textContent = q.text;
-        li.append(number, text);
+        li.append(shape, " ", number, text);
         if (q.multiple) {
           const note = document.createElement("p");
           note.className = "note";

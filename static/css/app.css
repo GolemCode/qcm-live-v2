@@ -32,7 +32,7 @@ th, td { border-bottom: 1px solid var(--ink); padding: .3rem .6rem; text-align: 
 .grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
 .grid li { padding: 1rem; min-height: 30vh; }
 .grid .statement { font-size: max(2.5vh, 1.2rem); }
-.number { font-weight: 700; font-size: 2rem; }
+.number, .shape { font-weight: 700; font-size: 2rem; }
 .color-1, [data-color="1"] main { background: var(--c1); }
 .color-2, [data-color="2"] main { background: var(--c2); color: #fff; }
 .color-3, [data-color="3"] main { background: var(--c3); }

@@ -19,6 +19,9 @@ from live.models import FINISHED, RUNNING, WAITING, Answer, Participant, Session
 from live.results import french, results
 from quiz.models import NONE_OF_THESE
 
+# AFF-03 : la forme propre à chaque couleur, 1 à 6.
+SHAPES = "●▲■◆★✚"
+
 # --- Enseignant -----------------------------------------------------------------------------
 
 
@@ -62,6 +65,7 @@ def board_state(request: HttpRequest, code: str) -> JsonResponse:
             "questions": [
                 {
                     "color": i - slot.first + 1,
+                    "shape": SHAPES[i - slot.first],
                     "text": session.questions[i]["text"],
                     "multiple": session.questions[i]["kind"] == "multiple",
                 }
@@ -169,6 +173,7 @@ def phone_state(request: HttpRequest, code: str) -> JsonResponse:
             "remaining": session.remaining(slot),
             "question": index,
             "color": index - slot.first + 1,
+            "shape": SHAPES[index - slot.first],
             "multiple": question["kind"] == "multiple",
             "choices": choices,
             "answer": answer.choices if answer else [],
