@@ -60,7 +60,7 @@ def test_quiz_title_and_checked_questions_in_bank_order(teacher_page: Page, base
     page.get_by_label("Première").check()
     page.get_by_role("button", name="Enregistrer").click()
     expect(page.get_by_role("heading", name="Sans question")).to_be_visible()
-    expect(page.locator("main ol li")).to_have_text(["Première", "Troisième"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Première", "Troisième"])
     assert [q.pk for q in Quiz.objects.get().ordered_questions()] == [first.pk, third.pk]
     # Un QCM sans question n'est pas proposé au lancement.
     Quiz.objects.create(title="Vide")
@@ -128,7 +128,7 @@ def test_question_shared_between_quizzes(teacher_page: Page, base):
     shared = ["Partagée, modifiée"]
     for title, expected in [("Premier", shared), ("Second", [*shared, "Seule"])]:
         page.goto(base + f"/enseignant/banque/qcm/{Quiz.objects.get(title=title).pk}/")
-        expect(page.locator("main ol li")).to_have_text(expected)
+        expect(page.locator("main ol li .statement")).to_have_text(expected)
 
 
 @pytest.mark.spec("BAN-05")
@@ -181,3 +181,108 @@ def test_edit_question_same_rules_as_creation(teacher_page: Page, base):
     session.refresh_from_db()
     assert session.questions[0]["text"] == "Capitale ?"
     assert [c["text"] for c in session.questions[0]["choices"]] == ["Lyon", "Paris", "Nice"]
+
+
+def open_quiz(page: Page, base: str, title: str) -> None:
+    page.goto(base + "/enseignant/banque/qcm/")
+    page.get_by_role("link", name=title).click()
+    expect(page.get_by_role("heading", name=title)).to_be_visible()
+
+
+@pytest.mark.spec("BAN-06")
+def test_edit_quiz_title_questions_and_order(teacher_page: Page, base):
+    page = teacher_page
+    first = factories.question("Première", [("a", True), ("b", False)])
+    second = factories.question("Deuxième", [("a", True), ("b", False)])
+    third = factories.question("Troisième", [("a", True), ("b", False)])
+    qz = factories.quiz("Révisions", [third, first])
+    other = factories.quiz("Autre", [first])
+    session = factories.session(qz, factories.group("G", ["Ana"]))
+    open_quiz(page, base, "Révisions")
+    link = page.get_by_role("link", name="Modifier le QCM")
+    expect(link).to_be_visible()
+    link.click()
+    # Le formulaire montre le QCM tel qu'enregistré.
+    expect(page.get_by_role("heading", name="Modifier le QCM")).to_be_visible()
+    expect(page.get_by_label("Titre")).to_have_value("Révisions")
+    expect(page.get_by_label("Première")).to_be_checked()
+    expect(page.get_by_label("Deuxième")).not_to_be_checked()
+    expect(page.get_by_label("Troisième")).to_be_checked()
+    # Titre et questions changent ; la question gardée reste en tête, l'ajout va à la fin.
+    page.get_by_label("Titre").fill("Révisions de juin")
+    page.get_by_label("Première").uncheck()
+    page.get_by_label("Deuxième").check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_role("heading", name="Révisions de juin")).to_be_visible()
+    expect(page.locator("main ol li .statement")).to_have_text(["Troisième", "Deuxième"])
+    qz.refresh_from_db()
+    assert qz.title == "Révisions de juin"
+    assert [q.pk for q in qz.ordered_questions()] == [third.pk, second.pk]
+    assert Quiz.objects.count() == 2
+    # Les autres QCM et la session déjà lancée ne changent pas.
+    assert [q.pk for q in other.ordered_questions()] == [first.pk]
+    session.refresh_from_db()
+    assert [q["text"] for q in session.questions] == ["Troisième", "Première"]
+
+
+@pytest.mark.spec("CMP-04")
+def test_edit_quiz_keeps_order_and_appends_in_bank_order(teacher_page: Page, base):
+    page = teacher_page
+    first = factories.question("Première", [("a", True), ("b", False)])
+    second = factories.question("Deuxième", [("a", True), ("b", False)])
+    third = factories.question("Troisième", [("a", True), ("b", False)])
+    fourth = factories.question("Quatrième", [("a", True), ("b", False)])
+    qz = factories.quiz("Mélange", [fourth, second])
+    page.goto(base + f"/enseignant/banque/qcm/{qz.pk}/modifier/")
+    # On coche deux questions : elles vont à la fin, dans l'ordre de la banque.
+    page.get_by_label("Troisième").check()
+    page.get_by_label("Première").check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_role("heading", name="Mélange")).to_be_visible()
+    expect(page.locator("main ol li .statement")).to_have_text(
+        ["Quatrième", "Deuxième", "Première", "Troisième"]
+    )
+    assert [q.pk for q in qz.ordered_questions()] == [fourth.pk, second.pk, first.pk, third.pk]
+
+
+@pytest.mark.spec("CMP-04")
+def test_compose_by_checkboxes_without_rank(teacher_page: Page, base):
+    page = teacher_page
+    factories.question("Première", [("a", True), ("b", False)])
+    factories.question("Deuxième", [("a", True), ("b", False)])
+    qz = factories.quiz("Composé", list(Question.objects.all()))
+    for url in ["/enseignant/banque/qcm/nouveau/", f"/enseignant/banque/qcm/{qz.pk}/modifier/"]:
+        page.goto(base + url)
+        # Une case par question de la banque, aucun rang à saisir.
+        expect(page.get_by_role("checkbox")).to_have_count(2)
+        expect(page.get_by_role("spinbutton")).to_have_count(0)
+        expect(page.get_by_role("textbox")).to_have_count(1)
+    # Au moins une case cochée, à la modification aussi.
+    page.get_by_label("Première").uncheck()
+    page.get_by_label("Deuxième").uncheck()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_text("Cochez au moins une question.")).to_be_visible()
+    assert qz.items.count() == 2
+
+
+@pytest.mark.spec("CMP-05")
+def test_remove_question_from_one_quiz_only(teacher_page: Page, base):
+    page = teacher_page
+    shared = factories.question("Partagée", [("a", True), ("b", False)])
+    kept = factories.question("Gardée", [("a", True), ("b", False)])
+    factories.quiz("Premier", [shared, kept])
+    second = factories.quiz("Second", [shared])
+    open_quiz(page, base, "Premier")
+    item = page.locator("main ol li", has_text="Partagée")
+    button = item.get_by_role("button", name="Retirer du QCM")
+    expect(button).to_be_visible()
+    button.click()
+    expect(page.get_by_role("heading", name="Premier")).to_be_visible()
+    expect(page.locator("main ol li .statement")).to_have_text(["Gardée"])
+    # Elle reste dans la banque et dans l'autre QCM.
+    assert Question.objects.filter(pk=shared.pk).exists()
+    assert [q.pk for q in second.ordered_questions()] == [shared.pk]
+    page.goto(base + "/enseignant/banque/")
+    expect(page.locator(".card", has_text="Partagée")).to_have_count(1)
+    open_quiz(page, base, "Second")
+    expect(page.locator("main ol li .statement")).to_have_text(["Partagée"])

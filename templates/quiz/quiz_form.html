@@ -1,6 +1,6 @@
 {% extends "teacher.html" %}
 {% block main %}
-<h1>Nouveau QCM</h1>
+<h1>{% if editing %}Modifier le QCM{% else %}Nouveau QCM{% endif %}</h1>
 <form method="post" class="stack">
   {% csrf_token %}
   <label for="{{ form.title.id_for_label }}">Titre</label>{{ form.title }}{{ form.title.errors }}

@@ -1,6 +1,6 @@
 {% extends "teacher.html" %}
 {% block main %}
 <h1>{{ quiz.title }}</h1>
-<ol>{% for q in questions %}<li class="statement">{{ q.text }}</li>{% endfor %}</ol>
-<p><a class="button" href="{% url 'session_launch' %}">Lancer une session</a></p>
+<ol>{% for q in questions %}<li><span class="statement">{{ q.text }}</span> <form class="inline" method="post" action="{% url 'quiz_remove' quiz.pk q.pk %}">{% csrf_token %}<button type="submit">Retirer du QCM</button></form></li>{% endfor %}</ol>
+<p><a class="button" href="{% url 'quiz_edit' quiz.pk %}">Modifier le QCM</a> <a class="button" href="{% url 'session_launch' %}">Lancer une session</a></p>
 {% endblock %}

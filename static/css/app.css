@@ -46,3 +46,4 @@ th, td { border-bottom: 1px solid var(--ink); padding: .3rem .6rem; text-align: 
 .choices-list button { width: 100%; text-align: left; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
 .choices-list button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .who { padding: .5rem 1rem; border-top: 2px solid var(--ink); }
+form.inline { display: inline; }
