@@ -6,6 +6,7 @@
   let current = null; // indice de la question affichée
   let chosen = new Set();
   let multiple = false;
+  let none = null; // identifiant de « Aucune de ces réponses n'est correcte » (ETU-12)
 
   const show = (phase) => {
     for (const id of ["waiting", "running", "finished"]) {
@@ -41,6 +42,9 @@
   function choose(id) {
     if (multiple) {
       if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
+      // « Aucune… » exclut les autres cases, et inversement.
+      if (chosen.has(id) && id === none) chosen = new Set([id]);
+      else if (chosen.has(id)) chosen.delete(none);
     } else {
       chosen = new Set([id]);
     }
@@ -56,6 +60,7 @@
     if (data.question === current) return;
     current = data.question;
     multiple = data.multiple;
+    none = data.choices.find((c) => c.none)?.id ?? null;
     chosen = new Set(data.answer);
     status.textContent = data.answer.length ? "Réponse enregistrée" : "";
     document.getElementById("color").textContent = `Couleur ${data.color}`;

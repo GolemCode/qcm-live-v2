@@ -17,6 +17,7 @@ from django.views.decorators.http import require_POST
 from live.forms import LaunchForm
 from live.models import FINISHED, RUNNING, WAITING, Answer, Participant, Session
 from live.results import french, results
+from quiz.models import NONE_OF_THESE
 
 # --- Enseignant -----------------------------------------------------------------------------
 
@@ -158,12 +159,16 @@ def phone_state(request: HttpRequest, code: str) -> JsonResponse:
         index = slot.question_for(participant.pk)
         question = session.questions[index]
         answer = participant.answers.filter(question=index).first()
+        choices = [{"id": i, "text": c["text"]} for i, c in enumerate(question["choices"])]
+        if question.get("none_of_these"):
+            # ETU-12 : toujours en dernier, et exclusive (attribut `none`).
+            choices.append({"id": len(choices), "text": NONE_OF_THESE, "none": True})
         data |= {
             "remaining": session.remaining(slot),
             "question": index,
             "color": index - slot.first + 1,
             "multiple": question["kind"] == "multiple",
-            "choices": [{"id": i, "text": c["text"]} for i, c in enumerate(question["choices"])],
+            "choices": choices,
             "answer": answer.choices if answer else [],
         }
     return JsonResponse(data)
@@ -184,8 +189,12 @@ def phone_answer(request: HttpRequest, code: str) -> JsonResponse:
     if slot is None or slot.question_for(participant.pk) != index:
         return JsonResponse({"error": "Temps écoulé : réponse non enregistrée."}, status=409)
     question = session.questions[index]
-    if any(not 0 <= c < len(question["choices"]) for c in chosen) or (
-        question["kind"] == "single" and len(chosen) > 1
+    count = len(question["choices"])
+    none = count if question.get("none_of_these") else None  # indice de « Aucune… » (ETU-12)
+    if (
+        any(not 0 <= c < count and c != none for c in chosen)
+        or (question["kind"] == "single" and len(chosen) > 1)
+        or (none in chosen and len(chosen) > 1)
     ):
         return JsonResponse({"error": "Réponse invalide."}, status=400)
     Answer.objects.update_or_create(

@@ -121,7 +121,8 @@ def test_none_of_these_checkbox_for_multiple_questions(teacher_page: Page, base)
     # Une question simple ne la propose pas.
     page.get_by_label("Choix simple").check()
     page.get_by_role("button", name="Enregistrer").click()
-    expect(page.get_by_role("alert")).to_contain_text(f"Seule une question multiple propose « {NONE} »")
+    alert = page.get_by_role("alert")
+    expect(alert).to_contain_text(f"Seule une question multiple propose « {NONE} »")
     assert [q.none_of_these for q in Question.objects.order_by("pk")] == [True, True]
 
 

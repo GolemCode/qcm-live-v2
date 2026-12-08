@@ -3,7 +3,7 @@ from __future__ import annotations
 from django import forms
 from django.db import transaction
 
-from quiz.models import Choice, Question, Quiz, QuizItem
+from quiz.models import NONE_OF_THESE, Choice, Question, Quiz, QuizItem
 from quiz.scoring import ScoringError, parse_scoring
 
 MAX_CHOICES = 8
@@ -15,6 +15,7 @@ def instance_initial(question: Question) -> dict:
         "kind": question.kind,
         "text": question.text,
         "scoring": question.scoring,
+        "none_of_these": question.none_of_these,
     }
     for i, choice in enumerate(question.choices.all(), 1):
         initial[f"choice_{i}"] = choice.text
@@ -31,6 +32,11 @@ class QuestionForm(forms.Form):
         required=False,
         max_length=200,
         help_text="Par exemple b=2,m=-0.5 ; vide : b=1, m=0, v=0.",
+    )
+    none_of_these = forms.BooleanField(
+        label=f"Proposer « {NONE_OF_THESE} »",
+        required=False,
+        help_text="Question multiple : en dernier, juste si aucune autre ne l'est.",
     )
 
     def __init__(self, *args, instance: Question | None = None, **kwargs) -> None:
@@ -77,8 +83,11 @@ class QuestionForm(forms.Form):
         right = sum(1 for _, ok, _ in filled if ok)
         if data.get("kind") == Question.SINGLE and right != 1:
             raise forms.ValidationError("Une question simple a exactement une proposition juste.")
+        none = data.get("none_of_these", False)
+        if none and data.get("kind") != Question.MULTIPLE:
+            raise forms.ValidationError(f"Seule une question multiple propose « {NONE_OF_THESE} ».")
         if data.get("kind") == Question.MULTIPLE:
-            if right < 1:
+            if right < 1 and not none:
                 raise forms.ValidationError(
                     "Une question multiple a au moins une proposition juste."
                 )
@@ -92,7 +101,12 @@ class QuestionForm(forms.Form):
     @transaction.atomic
     def save(self) -> Question:
         data = self.cleaned_data
-        fields = {"kind": data["kind"], "text": data["text"].strip(), "scoring": data["scoring"]}
+        fields = {
+            "kind": data["kind"],
+            "text": data["text"].strip(),
+            "scoring": data["scoring"],
+            "none_of_these": data["none_of_these"],
+        }
         if self.instance is None:
             question = Question.objects.create(**fields)
         else:

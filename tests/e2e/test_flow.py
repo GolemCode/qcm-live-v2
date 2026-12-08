@@ -200,7 +200,9 @@ def test_none_of_these_last_exclusive_and_counted_as_answer(
         "Pairs ?", [("1", False), ("3", False)], multiple=True, scoring="v=-1", none_of_these=True
     )
     session = factories.session(
-        factories.quiz("Aucune", [q]), factories.group("L1 Sciences", STUDENTS), per_group=1,
+        factories.quiz("Aucune", [q]),
+        factories.group("L1 Sciences", STUDENTS),
+        per_group=1,
         seconds=SLOT,
     )
     board, jeanne, paul = teacher_page, new_phone(), new_phone()

@@ -19,6 +19,7 @@ class Question(models.Model):
     kind = models.CharField(max_length=8, choices=KINDS)
     text = models.TextField()
     scoring = models.CharField(max_length=200, blank=True)  # directives AMC (BAR-01)
+    none_of_these = models.BooleanField(default=False)  # « Aucune… » en dernier (BAN-09)
     created_at = models.DateTimeField(auto_now_add=True)
 
     if TYPE_CHECKING:
@@ -30,12 +31,17 @@ class Question(models.Model):
     def __str__(self) -> str:
         return self.text[:80]
 
+    def none_is_right(self) -> bool:
+        """« Aucune… » est juste si et seulement si aucune autre ne l'est (BAN-09)."""
+        return self.none_of_these and not any(c.correct for c in self.choices.all())
+
     def frozen(self) -> dict:
         """Copie figée au lancement d'une session (SES-03)."""
         return {
             "text": self.text,
             "kind": self.kind,
             "scoring": self.scoring,
+            "none_of_these": self.none_of_these,
             "choices": [
                 {
                     "text": c.text,
@@ -45,6 +51,9 @@ class Question(models.Model):
                 for c in self.choices.all()
             ],
         }
+
+
+NONE_OF_THESE = "Aucune de ces réponses n'est correcte"
 
 
 class Choice(models.Model):
@@ -108,4 +117,5 @@ def item_of(frozen: dict) -> Item:
         correct=tuple(c["correct"] for c in choices),
         points=tuple(None if c["points"] is None else Decimal(c["points"]) for c in choices),
         directives=parse_scoring(frozen["scoring"]),
+        none_of_these=frozen.get("none_of_these", False),
     )
