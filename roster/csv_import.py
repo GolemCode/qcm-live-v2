@@ -1,7 +1,7 @@
 """Lecture du CSV d'un groupe, sans Django : SPEC.md §2 bis (GRP-02, GRP-05).
 
 En-tête `n°;numéro étudiant;nom`, puis une ligne par étudiant. Tout le fichier est refusé à la
-première erreur trouvée, et le message désigne chaque ligne fautive, une fois, avec tous ses défauts.
+première erreur trouvée ; le message désigne chaque ligne fautive une fois, avec tous ses défauts.
 """
 
 from __future__ import annotations
