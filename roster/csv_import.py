@@ -1,7 +1,7 @@
 """Lecture du CSV d'un groupe, sans Django : SPEC.md §2 bis (GRP-02, GRP-05).
 
 En-tête `n°;numéro étudiant;nom`, puis une ligne par étudiant. Tout le fichier est refusé à la
-première erreur trouvée, et le message liste chaque ligne fautive.
+première erreur trouvée ; le message désigne chaque ligne fautive une fois, avec tous ses défauts.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ class CsvError(ValueError):
     def __init__(self, errors: list[str]) -> None:
         shown = errors[:SHOWN_ERRORS]
         if len(errors) > SHOWN_ERRORS:
-            shown.append(f"… et {len(errors) - SHOWN_ERRORS} autres erreurs.")
+            shown.append(f"… et {len(errors) - SHOWN_ERRORS} autres lignes fautives.")
         super().__init__("\n".join(shown))
         self.errors = shown
 
@@ -71,20 +71,23 @@ def parse(data: bytes) -> list[Row]:
             errors.append(f"Ligne {line} : format incorrect (3 colonnes attendues).")
             continue
         raw_number, student_id, name = cells
+        faults = []
         if not NUMBER.fullmatch(raw_number) or not 1 <= int(raw_number) <= 999:
-            errors.append(f"Ligne {line} : n° invalide (entier de 1 à 999).")
+            faults.append("n° invalide (entier de 1 à 999)")
         elif int(raw_number) in numbers:
-            errors.append(f"Ligne {line} : n° {int(raw_number)} en double.")
+            faults.append(f"n° {int(raw_number)} en double")
         else:
             numbers.add(int(raw_number))
         if len(student_id) > 20 or CONTROL.search(student_id):
-            errors.append(f"Ligne {line} : numéro étudiant invalide (20 caractères au plus).")
+            faults.append("numéro étudiant invalide (20 caractères au plus)")
         elif student_id and student_id in ids:
-            errors.append(f"Ligne {line} : numéro étudiant {student_id} en double.")
+            faults.append(f"numéro étudiant {student_id} en double")
         ids.add(student_id)
         if not name or len(name) > 200 or CONTROL.search(name):
-            errors.append(f"Ligne {line} : nom vide ou invalide.")
-        if not errors:
+            faults.append("nom vide ou invalide")
+        if faults:
+            errors.append(f"Ligne {line} : {' ; '.join(faults)}.")
+        elif not errors:
             rows.append(Row(int(raw_number), student_id, name))
     if not errors and not rows:
         errors.append("Le fichier ne contient aucun étudiant.")
