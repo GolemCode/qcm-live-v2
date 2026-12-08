@@ -1,7 +1,8 @@
 import pytest
 from playwright.sync_api import Page, expect
 
-from roster.models import Group
+from roster.models import Group, Student
+from tests import factories
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -59,3 +60,37 @@ def test_invalid_csv_refused_entirely_with_lines(teacher_page: Page, base, tmp_p
     import_group(page, base, "G", "n°;numéro étudiant;nom\n1;;A\n", tmp_path)
     expect(page.get_by_text("Un groupe porte déjà ce nom.")).to_be_visible()
     assert Group.objects.count() == 1
+
+
+@pytest.mark.spec("GRP-03")
+def test_delete_group_after_confirmation_then_reimport(teacher_page: Page, base, tmp_path):
+    page = teacher_page
+    doomed = factories.group("L1 Sciences", ["Ana", "Bob"])
+    factories.group("L2 Maths", ["Chloé"])
+    session = factories.session(
+        factories.quiz("Q", [factories.question("?", [("a", True), ("b", False)])]), doomed
+    )
+    page.goto(base + "/enseignant/groupes/")
+    page.get_by_role("link", name="L1 Sciences").click()
+    expect(page.get_by_role("link", name="Supprimer le groupe")).to_be_visible()
+    page.get_by_role("link", name="Supprimer le groupe").click()
+    expect(page.get_by_role("heading", name="Supprimer le groupe ?")).to_be_visible()
+    expect(page.locator("main")).to_contain_text("L1 Sciences")
+    # Rien n'est supprimé avant la confirmation.
+    page.get_by_role("link", name="Annuler").click()
+    expect(page.get_by_role("heading", name="L1 Sciences")).to_be_visible()
+    assert Group.objects.filter(pk=doomed.pk).exists()
+    page.get_by_role("link", name="Supprimer le groupe").click()
+    page.get_by_role("button", name="Supprimer").click()
+    expect(page).to_have_url(base + "/enseignant/groupes/")
+    expect(page.get_by_role("link", name="L1 Sciences")).to_have_count(0)
+    expect(page.get_by_role("link", name="L2 Maths")).to_be_visible()
+    assert not Group.objects.filter(pk=doomed.pk).exists()
+    assert not Student.objects.filter(group_id=doomed.pk).exists()
+    # La session déjà lancée garde sa liste figée.
+    session.refresh_from_db()
+    assert [s["name"] for s in session.students] == ["Ana", "Bob"]
+    # Pour corriger la liste, il réimporte le groupe sous le même nom.
+    import_group(page, base, "L1 Sciences", "n°;numéro étudiant;nom\n1;;Ana\n2;;Bruno\n", tmp_path)
+    expect(page.get_by_role("heading", name="L1 Sciences")).to_be_visible()
+    expect(page.locator("tbody tr")).to_have_text(["1Ana", "2Bruno"])
