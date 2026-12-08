@@ -52,3 +52,15 @@ def test_limits_70_students_and_20_errors():
     with pytest.raises(CsvError) as error:
         parse((HEADER + "x;;A\n" * 25).encode())
     assert len(error.value.errors) == 21 and "5 autres" in error.value.errors[-1]
+
+
+def test_refused_csv_designates_the_first_twenty_faulty_lines():
+    # 25 lignes fautives, chacune avec deux défauts (n° invalide et nom vide) : GRP-02.
+    body = "".join(f"x{i};;\n" for i in range(25))
+    with pytest.raises(CsvError) as raised:
+        parse((HEADER + body).encode())
+    errors = raised.value.errors
+    # L'en-tête est la ligne 1 ; les lignes fautives sont les lignes 2 à 26 : les 20 premières.
+    assert [e.split(" : ")[0] for e in errors[:20]] == [f"Ligne {n}" for n in range(2, 22)]
+    assert "n° invalide" in errors[0] and "nom vide" in errors[0]
+    assert errors[20:] == ["… et 5 autres lignes fautives."]
