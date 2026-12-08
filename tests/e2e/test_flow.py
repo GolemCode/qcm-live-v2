@@ -188,3 +188,54 @@ def test_results_after_end_with_absent_and_french_numbers(
     board.goto(f"{base}/enseignant/sessions/")
     expect(board.locator("tbody tr", has_text=session.code)).to_contain_text("terminée")
     expect(board.get_by_role("link", name="Résultats")).to_be_visible()
+
+
+@pytest.mark.spec("ETU-12")
+@pytest.mark.spec("BAN-09")
+def test_none_of_these_last_exclusive_and_counted_as_answer(
+    teacher_page: Page, teacher, new_phone, base
+):
+    none = "Aucune de ces réponses n'est correcte"
+    q = factories.question(
+        "Pairs ?", [("1", False), ("3", False)], multiple=True, scoring="v=-1", none_of_these=True
+    )
+    session = factories.session(
+        factories.quiz("Aucune", [q]), factories.group("L1 Sciences", STUDENTS), per_group=1,
+        seconds=SLOT,
+    )
+    board, jeanne, paul = teacher_page, new_phone(), new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    identify(paul, base, session.code, "MARTIN Paul")
+    start(board, base, session)
+    expect(choices(jeanne)).to_have_text(["1", "3", none])
+    pressed = lambda name: jeanne.get_by_role("button", name=name)  # noqa: E731
+    # Cocher « Aucune… » décoche les autres ; cocher une autre case la décoche.
+    pressed("1").click()
+    pressed(none).click()
+    expect(pressed(none)).to_have_attribute("aria-pressed", "true")
+    expect(pressed("1")).to_have_attribute("aria-pressed", "false")
+    pressed("3").click()
+    expect(pressed("3")).to_have_attribute("aria-pressed", "true")
+    expect(pressed(none)).to_have_attribute("aria-pressed", "false")
+    # La cocher seule est une réponse, enregistrée et confirmée.
+    pressed("3").click()
+    pressed(none).click()
+    expect(jeanne.get_by_role("status")).to_have_text("Réponse enregistrée")
+    answer = Session.objects.get().participants.get(number=1).answers.get()
+    assert answer.choices == [2]
+    # Le serveur refuse de la combiner avec une autre proposition.
+    mixed = jeanne.request.post(
+        f"{base}/s/{session.code}/repondre/",
+        data=json.dumps({"question": 0, "choices": [0, 2]}),
+        headers={
+            "Content-Type": "application/json",
+            "X-CSRFToken": jeanne.locator("#phone").get_attribute("data-csrf") or "",
+        },
+    )
+    assert mixed.status == 400
+    answer.refresh_from_db()
+    assert answer.choices == [2]
+    # Notée comme une réponse : 2 cases bien traitées, pas v (Paul, sans réponse : -1).
+    board.get_by_role("link", name="Résultats").click(timeout=LATE + 3000)
+    rows = board.locator("#results tbody tr")
+    expect(rows).to_have_text(["1DUPONT Jeanne22", "2MARTIN Paul-12", "3ÉLÈVE ZoéAbsent"])
