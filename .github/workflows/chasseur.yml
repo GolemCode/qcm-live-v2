@@ -3,6 +3,9 @@
 name: Chasseur
 
 on:
+  # `boucle` : service extérieur (le cron est un filet) ; `chasseur` : relance par le correcteur.
+  repository_dispatch:
+    types: [boucle, chasseur]
   schedule:
     # Plusieurs créneaux, car le cron en saute ; le portail plafonne à 2 chasses par nuit.
     - cron: "17 21,22,23,1,2,3 * * *" # 22 h 17 à 4 h 17, heure de Paris (hiver)
@@ -29,6 +32,7 @@ jobs:
     outputs:
       action: ${{ steps.portail.outputs.action }}
       domain: ${{ steps.portail.outputs.domain }}
+      next: ${{ steps.portail.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,3 +142,25 @@ jobs:
           python3 scripts/loop/boucle.py publier-chasseur --verdicts "$RUNNER_TEMP/verdicts/verdicts.json" \
             --result "$RUNNER_TEMP/constats/result.json" --domain "${{ needs.portail.outputs.domain }}" \
             --wall "${{ needs.agent.outputs.wall || 0 }}"
+
+  # Passage suivant de la nuit : après une chasse, ou des bugs en file, le correcteur.
+  relance:
+    needs: [portail, publier]
+    if: >-
+      always() && needs.portail.result == 'success' &&
+      (needs.publier.result == 'success' || needs.publier.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # repository_dispatch ; seul événement du GITHUB_TOKEN qui démarre un workflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Relance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/loop/boucle.py relancer --role chasseur
+          --action "${{ needs.portail.outputs.action }}" --next "${{ needs.portail.outputs.next }}"

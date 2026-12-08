@@ -254,6 +254,19 @@ def is_night(now: datetime | None = None) -> bool:
     return hour >= 22 or hour < 7
 
 
+def next_step(role: str, action: str, hint: str, published: bool) -> str:
+    """Rôle à relancer à la fin d'un passage, ou "" pour s'arrêter.
+
+    Une PR publiée se réveille seule (fin de son audit, fusion : `workflow_run`) ; un passage
+    arrêté par la nuit, un plafond, la limite ou le disjoncteur ne relance rien.
+    """
+    if action in ("fix", "retry"):
+        return "" if published else "correcteur"  # rien de publié : ticket suivant ou 2e essai
+    if role == "chasseur" and action == "hunt":
+        return "correcteur"
+    return hint
+
+
 def comments_since(since: str) -> list[dict]:
     pages = gh_json(
         "api", "--paginate", "--slurp", f"repos/{repo()}/issues/comments?since={since}&per_page=100"
@@ -397,7 +410,9 @@ def cmd_portail_correcteur(args: argparse.Namespace) -> None:
             number,
             "La boucle n'a pas réussi à faire passer les contrôles en 2 essais : ticket confié à un humain (`boucle:humain`).",
         )
-        return output(action="none", reason=f"PR #{pr['number']} fermée après 2 essais")
+        return output(
+            action="none", reason=f"PR #{pr['number']} fermée après 2 essais", next="correcteur"
+        )
 
     issues = open_issues()
     attempts = {
@@ -410,7 +425,7 @@ def cmd_portail_correcteur(args: argparse.Namespace) -> None:
             sh("gh", "issue", "edit", str(number), "--add-label", "boucle:humain")
     chosen = choose_issue(issues, owner(), attempts)
     if chosen is None:
-        return output(action="none", reason="aucun ticket éligible")
+        return output(action="none", reason="aucun ticket éligible", next="chasseur")
     (out_dir / "ticket.md").write_text(
         f"# Ticket #{chosen['number']} : {chosen['title']}\n\n{chosen['body']}\n", encoding="utf-8"
     )
@@ -491,6 +506,7 @@ def cmd_publier_correcteur(args: argparse.Namespace) -> None:
         pr = int(url.rsplit("/", 1)[1])
     # Poussée et PR faites avec BOUCLE_TOKEN : les contrôles `pull_request` partent d'eux-mêmes.
     sh("gh", "pr", "merge", str(pr), "--auto", "--squash")
+    output(published="true")
     summary(f"PR #{pr} publiée sur `{branch}`, fusion automatique activée.")
 
 
@@ -573,6 +589,8 @@ def hunt_history(journal: int) -> list[int]:
 def cmd_portail_chasseur(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if not args.force and not is_night():
+        return output(action="none", reason="hors de la nuit")
     journal = journal_issue()
     history = hunt_history(journal)
     domains = spec_domains(Path(SPEC).read_text(encoding="utf-8"))
@@ -594,7 +612,9 @@ def cmd_portail_chasseur(args: argparse.Namespace) -> None:
         return output(action="none", reason="plafond de la nuit atteint")
     open_bugs = [i for i in queue if "bug" in i["labels"]]
     if len(open_bugs) >= MAX_OPEN_BUGS:
-        return output(action="none", reason=f"{len(open_bugs)} bugs déjà en file")
+        return output(
+            action="none", reason=f"{len(open_bugs)} bugs déjà en file", next="correcteur"
+        )
     domain = domains[len(history) % len(domains)]
     known = gh_json("issue", "list", "--state", "all", "--limit", "300", "--json", "title,author")
     titles = [i["title"] for i in known if trusted(i["author"]["login"], owner())]
@@ -732,6 +752,14 @@ def cmd_mesures(args: argparse.Namespace) -> None:
         )
 
 
+def cmd_relancer(args: argparse.Namespace) -> None:
+    role = next_step(args.role, args.action, args.next, args.published == "true")
+    if not role:
+        return print(f"{args.role} ({args.action}) : pas de relance.")
+    sh("gh", "api", f"repos/{repo()}/dispatches", "-f", f"event_type={role}")
+    print(f"{args.role} ({args.action}) : relance du {role}.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
@@ -766,6 +794,10 @@ def main() -> None:
     p.add_argument("--domain", required=True)
     p.add_argument("--wall", type=int, default=0)
     p.set_defaults(func=cmd_publier_chasseur)
+    p = sub.add_parser("relancer")
+    for name in ("--role", "--action", "--next", "--published"):
+        p.add_argument(name, default="")
+    p.set_defaults(func=cmd_relancer)
     p = sub.add_parser("report")
     p.set_defaults(func=cmd_mesures)
     args = parser.parse_args()

@@ -15,6 +15,7 @@ from scripts.loop.boucle import (
     load_result,
     metrics,
     metrics_markdown,
+    next_step,
     night_start_utc,
     should_stop,
     slug,
@@ -193,3 +194,14 @@ def test_night_window_paris():
     assert is_night(datetime(2026, 12, 7, 6, 59, tzinfo=PARIS))
     assert not is_night(datetime(2026, 12, 7, 7, 0, tzinfo=PARIS))
     assert not is_night(datetime(2026, 12, 6, 21, 59, tzinfo=PARIS))
+
+
+def test_next_step_keeps_the_night_going_without_spinning():
+    assert next_step("correcteur", "fix", "", published=True) == ""  # la PR se réveillera seule
+    assert next_step("correcteur", "fix", "", published=False) == "correcteur"
+    assert next_step("correcteur", "retry", "", published=False) == "correcteur"
+    assert next_step("correcteur", "none", "chasseur", published=False) == "chasseur"
+    assert next_step("correcteur", "none", "", published=False) == ""  # nuit, plafond, PR en cours
+    assert next_step("chasseur", "hunt", "", published=False) == "correcteur"
+    assert next_step("chasseur", "none", "correcteur", published=False) == "correcteur"
+    assert next_step("chasseur", "none", "", published=False) == ""
