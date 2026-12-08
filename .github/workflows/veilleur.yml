@@ -1,0 +1,46 @@
+# Veilleur : réveille la boucle la nuit sans dépendre du cron d'Actions (0 passage sur 24 la
+# nuit du 7 décembre) ni d'un service extérieur. Un job attend ; de 22 h à 7 h (Paris), il envoie
+# `boucle` toutes les 30 min, puis, avant la limite de 6 h d'un job, lance son successeur.
+# Les portails décident de tout (nuit, plafonds, disjoncteur) : le veilleur ne fait que réveiller.
+name: Veilleur
+
+on:
+  repository_dispatch:
+    types: [veilleur]
+  push:
+    branches: [main] # filet : chaque fusion relance une chaîne rompue
+  schedule:
+    - cron: "41 */4 * * *" # filet
+  workflow_dispatch:
+
+# Une seule chaîne : un veilleur en cours, au plus un en attente (les suivants le remplacent).
+concurrency:
+  group: veilleur
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  veiller:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: write # repository_dispatch ; seul événement du GITHUB_TOKEN qui démarre un workflow
+    steps:
+      - name: Réveils de la nuit, puis relais
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH: repos/${{ github.repository }}/dispatches
+        run: |
+          end=$((SECONDS + 20400)) # 5 h 40, sous la limite de 6 h
+          while [ "$SECONDS" -lt "$end" ]; do
+            hour=$(TZ=Europe/Paris date +%-H); minute=$(TZ=Europe/Paris date +%M)
+            if { [ "$hour" -ge 22 ] || [ "$hour" -lt 7 ]; } && { [ "$minute" = 05 ] || [ "$minute" = 35 ]; }; then
+              gh api "$DISPATCH" -f event_type=boucle && echo "$(date -u +%H:%M) réveil envoyé" \
+                || echo "$(date -u +%H:%M) réveil en échec : nouvel essai au prochain créneau"
+              sleep 60 # ne pas renvoyer dans la même minute
+            fi
+            sleep 30
+          done
+          gh api "$DISPATCH" -f event_type=veilleur && echo "relais envoyé"

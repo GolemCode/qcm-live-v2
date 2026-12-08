@@ -34,19 +34,6 @@ Toutes les données du dépôt sont fictives ; aucune clé ni donnée réelle n'
 
 Pour demander une évolution : ouvrir un ticket (en tant que propriétaire du dépôt).
 
-### Réveil de la boucle (à régler une fois)
+### Réveil de la boucle
 
-Le cron d'Actions n'est pas garanti : il a sauté les 24 créneaux de la nuit du 7 décembre. Un service extérieur réveille donc la boucle chaque nuit, en envoyant l'événement `boucle` à l'API GitHub (`repository_dispatch`). Cet événement passe par les mêmes portails que le cron : nuit, plafonds, disjoncteur. Une fois réveillée, la boucle se relance elle-même jusqu'à la fin de la nuit.
-
-1. **Jeton** : https://github.com/settings/personal-access-tokens/new
-   - *Token name* : `qcm-live-reveil` ; *Expiration* : 90 jours.
-   - *Repository access* : **Only select repositories** → `GolemCode/qcm-live-v2`.
-   - *Permissions* : **Contents : Read and write**, et rien d'autre. C'est la seule permission que GitHub accepte pour `repository_dispatch`.
-2. **Service** : [cron-job.org](https://cron-job.org) (gratuit), *Create cronjob* :
-   - *URL* : `https://api.github.com/repos/GolemCode/qcm-live-v2/dispatches`
-   - *Execution schedule* : *Custom*, minutes `5,35`, heures `22,23,0,1,2,3,4,5,6`, fuseau `Europe/Paris`.
-   - *Advanced* → *Request method* : `POST` ; *Request body* : `{"event_type":"boucle"}`.
-   - *Headers* : `Authorization: Bearer <le jeton>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`.
-   - *Notifications* : en cas d'échec.
-   - *Test run* : la réponse attendue est **204**. De jour, le correcteur et le chasseur démarrent et répondent aussitôt « hors de la nuit ».
-3. Le jeton ne va **pas** dans les secrets du dépôt : seul cron-job.org le connaît.
+Le cron d'Actions n'est pas garanti : il a sauté les 24 créneaux de la nuit du 7 décembre. Le workflow **Veilleur** (`veilleur.yml`) réveille donc la boucle sans lui. Un job attend ; de 22 h à 7 h, il envoie l'événement `boucle` (`repository_dispatch`) toutes les 30 min ; avant la limite de 6 h d'un job, il lance son successeur. Chaque fusion dans `main` relance une chaîne rompue. Les portails décident de tout (nuit, plafonds, disjoncteur) : le veilleur ne fait que réveiller. Une fois réveillée, la boucle se relance elle-même jusqu'à la fin de la nuit (job `relance`). Rien à régler, aucun service extérieur.
