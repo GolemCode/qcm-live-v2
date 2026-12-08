@@ -20,6 +20,7 @@ class Question(models.Model):
     text = models.TextField()
     scoring = models.CharField(max_length=200, blank=True)  # directives AMC (BAR-01)
     none_of_these = models.BooleanField(default=False)  # « Aucune… » en dernier (BAN-09)
+    ordered = models.BooleanField(default=False)  # propositions non mélangées (BAN-10)
     created_at = models.DateTimeField(auto_now_add=True)
 
     if TYPE_CHECKING:
@@ -42,6 +43,7 @@ class Question(models.Model):
             "kind": self.kind,
             "scoring": self.scoring,
             "none_of_these": self.none_of_these,
+            "ordered": self.ordered,
             "choices": [
                 {
                     "text": c.text,

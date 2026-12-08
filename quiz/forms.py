@@ -16,6 +16,7 @@ def instance_initial(question: Question) -> dict:
         "text": question.text,
         "scoring": question.scoring,
         "none_of_these": question.none_of_these,
+        "ordered": question.ordered,
     }
     for i, choice in enumerate(question.choices.all(), 1):
         initial[f"choice_{i}"] = choice.text
@@ -37,6 +38,11 @@ class QuestionForm(forms.Form):
         label=f"Proposer « {NONE_OF_THESE} »",
         required=False,
         help_text="Question multiple : en dernier, juste si aucune autre ne l'est.",
+    )
+    ordered = forms.BooleanField(
+        label="Ne pas mélanger les propositions",
+        required=False,
+        help_text="Les téléphones les montrent dans l'ordre ci-dessus.",
     )
 
     def __init__(self, *args, instance: Question | None = None, **kwargs) -> None:
@@ -106,6 +112,7 @@ class QuestionForm(forms.Form):
             "text": data["text"].strip(),
             "scoring": data["scoring"],
             "none_of_these": data["none_of_these"],
+            "ordered": data["ordered"],
         }
         if self.instance is None:
             question = Question.objects.create(**fields)
