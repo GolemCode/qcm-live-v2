@@ -88,8 +88,20 @@ def test_phone_shows_only_choices_of_its_own_question(teacher_page: Page, sessio
     expect(choices(paul)).to_have_text(mine, timeout=2000)
 
 
+@pytest.fixture
+def single_session(teacher) -> Session:
+    """Questions simples seulement : la rotation dépend du rang du participant (ETU-06)."""
+    return factories.session(
+        factories.numbered_quiz(3),
+        factories.group("L1 Sciences", STUDENTS),
+        per_group=2,
+        seconds=SLOT,
+    )
+
+
 @pytest.mark.spec("ETU-07")
-def test_change_until_end_then_refused(teacher_page: Page, session, new_phone, base):
+def test_change_until_end_then_refused(teacher_page: Page, single_session, new_phone, base):
+    session = single_session
     phone = new_phone()
     identify(phone, base, session.code, "DUPONT Jeanne")
     start(teacher_page, base, session)
@@ -305,4 +317,5 @@ def test_choices_shuffled_per_student_stable_and_scored_by_choice(
     assert participants.get(number=2).answers.get().choices == [1]
     board.get_by_role("link", name="Résultats").click(timeout=2 * LATE + 3000)
     rows = board.locator("#results tbody tr")
-    expect(rows.nth(0)).to_have_text("1DUPONT Jeanne11")
+    # Jeanne : toutes les cases bien traitées ; Paul : Rouge, Vert, Bleu mal traitées.
+    expect(rows).to_have_text(["1DUPONT Jeanne77", "2MARTIN Paul47", "3ÉLÈVE Zoé07"])
