@@ -3,6 +3,7 @@ from playwright.sync_api import Page, expect
 
 from quiz.models import Question, Quiz
 from tests import factories
+from tests.e2e.conftest import STUDENTS, identify
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -405,3 +406,53 @@ def test_delete_quiz_after_confirmation_keeps_questions(teacher_page: Page, base
     session.refresh_from_db()
     assert session.quiz_title == "Condamné"
     assert [q["text"] for q in session.questions] == ["Première", "Deuxième"]
+
+
+ORDERED_BOX = "Ne pas mélanger les propositions"
+
+
+@pytest.mark.spec("BAN-10")
+def test_ordered_question_keeps_bank_order_on_phones(teacher_page: Page, new_phone, base):
+    page = teacher_page
+    page.goto(base + "/enseignant/banque/questions/nouvelle/")
+    expect(page.get_by_label(ORDERED_BOX)).not_to_be_checked()
+    page.get_by_label("Choix simple").check()
+    page.get_by_label("Énoncé").fill("Première étape ?")
+    eight = [f"Étape {i}" for i in range(1, 9)]
+    for i, text in enumerate(eight, 1):
+        page.get_by_label(f"Proposition {i}", exact=True).fill(text)
+    page.get_by_label("Juste 1", exact=True).check()
+    page.get_by_label(ORDERED_BOX).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    question = Question.objects.get()
+    assert question.ordered
+    # L'option se modifie (BAN-05).
+    page.locator(".card", has_text="Première étape ?").get_by_role("link", name="Modifier").click()
+    expect(page.get_by_label(ORDERED_BOX)).to_be_checked()
+    page.get_by_label(ORDERED_BOX).uncheck()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    question.refresh_from_db()
+    assert not question.ordered
+    page.locator(".card", has_text="Première étape ?").get_by_role("link", name="Modifier").click()
+    expect(page.get_by_label(ORDERED_BOX)).not_to_be_checked()
+    page.get_by_label(ORDERED_BOX).check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    question.refresh_from_db()
+    assert question.ordered
+    # Sur chaque téléphone, l'ordre de la banque.
+    session = factories.session(
+        factories.quiz("Ordre fixe", [question]),
+        factories.group("L1 Sciences", STUDENTS),
+        per_group=1,
+        seconds=10,
+    )
+    phones = [new_phone() for _ in STUDENTS]
+    for phone, name in zip(phones, STUDENTS, strict=True):
+        identify(phone, base, session.code, name)
+    page.goto(f"{base}/enseignant/sessions/{session.code}/")
+    page.get_by_role("button", name="Démarrer").click()
+    for phone in phones:
+        expect(phone.locator("#choices button")).to_have_text(eight)

@@ -9,13 +9,20 @@ from roster.models import Group, Student
 
 
 def question(
-    text: str, choices: list[tuple[str, bool]], *, multiple=False, scoring="", none_of_these=False
+    text: str,
+    choices: list[tuple[str, bool]],
+    *,
+    multiple=False,
+    scoring="",
+    none_of_these=False,
+    ordered=False,
 ) -> Question:
     q = Question.objects.create(
         text=text,
         kind=Question.MULTIPLE if multiple else Question.SINGLE,
         scoring=scoring,
         none_of_these=none_of_these,
+        ordered=ordered,
     )
     for i, (label, ok) in enumerate(choices):
         Choice.objects.create(question=q, position=i, text=label, correct=ok)
@@ -43,12 +50,16 @@ def session(qz: Quiz, g: Group, *, per_group=4, seconds=30) -> Session:
 
 
 def numbered_quiz(n: int, *, multiple_at=()) -> Quiz:
-    """n questions « Énoncé k », propositions « Réponse k.a » (juste) et « Réponse k.b »."""
+    """n questions « Énoncé k », propositions « Réponse k.a » (juste) et « Réponse k.b ».
+
+    À ordre fixe (BAN-10) : les tests qui s'en servent désignent une proposition par sa place.
+    """
     questions = [
         question(
             f"Énoncé {k}",
             [(f"Réponse {k}.a", True), (f"Réponse {k}.b", k in multiple_at)],
             multiple=k in multiple_at,
+            ordered=True,
         )
         for k in range(1, n + 1)
     ]
