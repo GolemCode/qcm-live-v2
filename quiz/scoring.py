@@ -6,10 +6,13 @@ Une question figée est un `Item` ; une réponse est l'ensemble des indices choi
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 DIRECTIVES = ("b", "m", "v", "e", "d", "p", "haut", "mz", "MAX")
+# Nombre au point décimal, chiffres latins seulement : ni « 1_0 », ni « ٣ », ni « 1e3 ».
+NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 BASE = {"b": Decimal(1), "m": Decimal(0), "v": Decimal(0), "e": Decimal(0), "d": Decimal(0)}
 
 
@@ -27,13 +30,9 @@ def parse_scoring(text: str) -> dict[str, Decimal]:
         name, sep, value = (s.strip() for s in part.partition("="))
         if not sep or name not in DIRECTIVES:
             raise ScoringError(f"Directive inconnue : « {part} ».")
-        try:
-            number = Decimal(value)
-        except InvalidOperation:
-            number = None
-        if number is None or not number.is_finite() or value.lower() != value or "e" in value:
+        if not NUMBER.fullmatch(value):
             raise ScoringError(f"Valeur non numérique : « {part} ».")
-        directives[name] = number
+        directives[name] = Decimal(value)
     return directives
 
 
