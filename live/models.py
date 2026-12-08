@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 import secrets
 from typing import TYPE_CHECKING
 
@@ -72,9 +73,14 @@ class Session(models.Model):
         return next((s for s in self.students if s["number"] == number), None)
 
 
+def new_seed() -> int:
+    return secrets.randbits(31)
+
+
 class Participant(models.Model):
     session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="participants")
     number = models.PositiveSmallIntegerField()
+    seed = models.PositiveIntegerField(default=new_seed)  # tirage de l'ordre des propositions
     joined_at = models.DateTimeField(auto_now_add=True)
 
     if TYPE_CHECKING:
@@ -84,6 +90,17 @@ class Participant(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["session", "number"], name="one_device_per_student")
         ]
+
+    def order(self, index: int, question: dict) -> list[int]:
+        """Ordre des propositions de la question `index` sur son téléphone (ETU-05).
+
+        Tiré au hasard pour cet étudiant, mais toujours le même pour cette question ;
+        l'ordre de la banque si la question est à ordre fixe (BAN-10).
+        """
+        order = list(range(len(question["choices"])))
+        if not question.get("ordered"):
+            random.Random(f"{self.seed}:{index}").shuffle(order)  # noqa: S311 - pas de sécurité
+        return order
 
 
 class Answer(models.Model):

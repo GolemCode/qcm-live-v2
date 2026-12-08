@@ -88,8 +88,20 @@ def test_phone_shows_only_choices_of_its_own_question(teacher_page: Page, sessio
     expect(choices(paul)).to_have_text(mine, timeout=2000)
 
 
+@pytest.fixture
+def single_session(teacher) -> Session:
+    """Questions simples seulement : la rotation dépend du rang du participant (ETU-06)."""
+    return factories.session(
+        factories.numbered_quiz(3),
+        factories.group("L1 Sciences", STUDENTS),
+        per_group=2,
+        seconds=SLOT,
+    )
+
+
 @pytest.mark.spec("ETU-07")
-def test_change_until_end_then_refused(teacher_page: Page, session, new_phone, base):
+def test_change_until_end_then_refused(teacher_page: Page, single_session, new_phone, base):
+    session = single_session
     phone = new_phone()
     identify(phone, base, session.code, "DUPONT Jeanne")
     start(teacher_page, base, session)
@@ -197,7 +209,12 @@ def test_none_of_these_last_exclusive_and_counted_as_answer(
 ):
     none = "Aucune de ces réponses n'est correcte"
     q = factories.question(
-        "Pairs ?", [("1", False), ("3", False)], multiple=True, scoring="v=-1", none_of_these=True
+        "Pairs ?",
+        [("1", False), ("3", False)],
+        multiple=True,
+        scoring="v=-1",
+        none_of_these=True,
+        ordered=True,  # l'ordre affiché est vérifié tel quel (BAN-10)
     )
     session = factories.session(
         factories.quiz("Aucune", [q]),
@@ -241,3 +258,64 @@ def test_none_of_these_last_exclusive_and_counted_as_answer(
     board.get_by_role("link", name="Résultats").click(timeout=LATE + 3000)
     rows = board.locator("#results tbody tr")
     expect(rows).to_have_text(["1DUPONT Jeanne22", "2MARTIN Paul-12", "3ÉLÈVE ZoéAbsent"])
+
+
+COLORS = [
+    ("Rouge", True),
+    ("Vert", False),
+    ("Bleu", True),
+    ("Jaune", False),
+    ("Orange", False),
+    ("Violet", False),
+    ("Gris", False),
+]
+
+
+@pytest.mark.spec("ETU-05")
+def test_choices_shuffled_per_student_stable_and_scored_by_choice(
+    teacher_page: Page, teacher, new_phone, base
+):
+    none = "Aucune de ces réponses n'est correcte"
+    q = factories.question("Primaires ?", COLORS, multiple=True, none_of_these=True)
+    session = factories.session(
+        factories.quiz("Mélange", [q]),
+        factories.group("L1 Sciences", STUDENTS),
+        per_group=1,
+        seconds=2 * SLOT,
+    )
+    board = teacher_page
+    phones = [new_phone() for _ in STUDENTS]
+    for phone, name in zip(phones, STUDENTS, strict=True):
+        identify(phone, base, session.code, name)
+    start(board, base, session)
+    for phone in phones:
+        expect(choices(phone)).to_have_count(len(COLORS) + 1)
+    orders = [choices(phone).all_text_contents() for phone in phones]
+    bank = [text for text, _ in COLORS]
+    for order in orders:
+        assert sorted(order[:-1]) == sorted(bank)
+        assert order[-1] == none  # « Aucune… » reste en dernier (ETU-12)
+    # Mélangées, et pas de la même façon pour chacun (7! ordres possibles).
+    assert any(order[:-1] != bank for order in orders)
+    assert len({tuple(order) for order in orders}) > 1
+    # Stable : après un rechargement, et en revenant sur la session.
+    jeanne, paul = phones[0], phones[1]
+    jeanne.reload()
+    expect(choices(jeanne)).to_have_text(orders[0])
+    paul.goto(base + "/")
+    paul.get_by_label("Code de session").fill(session.code)
+    paul.get_by_role("button", name="Rejoindre").click()
+    expect(choices(paul)).to_have_text(orders[1])
+    # Une réponse désigne une proposition, pas sa place à l'écran.
+    jeanne.get_by_role("button", name="Rouge").click()
+    jeanne.get_by_role("button", name="Bleu").click()
+    expect(jeanne.get_by_role("status")).to_have_text("Réponse enregistrée")
+    paul.get_by_role("button", name="Vert").click()
+    expect(paul.get_by_role("status")).to_have_text("Réponse enregistrée")
+    participants = Session.objects.get().participants
+    assert participants.get(number=1).answers.get().choices == [0, 2]
+    assert participants.get(number=2).answers.get().choices == [1]
+    board.get_by_role("link", name="Résultats").click(timeout=2 * LATE + 3000)
+    rows = board.locator("#results tbody tr")
+    # Jeanne : toutes les cases bien traitées ; Paul : Rouge, Vert, Bleu mal traitées.
+    expect(rows).to_have_text(["1DUPONT Jeanne77", "2MARTIN Paul47", "3ÉLÈVE Zoé07"])

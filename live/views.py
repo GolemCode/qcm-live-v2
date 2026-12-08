@@ -159,7 +159,9 @@ def phone_state(request: HttpRequest, code: str) -> JsonResponse:
         index = slot.question_for(participant.pk)
         question = session.questions[index]
         answer = participant.answers.filter(question=index).first()
-        choices = [{"id": i, "text": c["text"]} for i, c in enumerate(question["choices"])]
+        # ETU-05 : une proposition garde son indice dans la copie figée, quelle que soit sa place.
+        texts = question["choices"]
+        choices = [{"id": i, "text": texts[i]["text"]} for i in participant.order(index, question)]
         if question.get("none_of_these"):
             # ETU-12 : toujours en dernier, et exclusive (attribut `none`).
             choices.append({"id": len(choices), "text": NONE_OF_THESE, "none": True})
