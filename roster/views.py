@@ -26,3 +26,13 @@ def group_detail(request: HttpRequest, pk: int) -> HttpResponse:
     return render(
         request, "roster/group_detail.html", {"group": group, "students": group.students.all()}
     )
+
+
+@login_required
+def group_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Supprime un groupe et ses étudiants après confirmation (GRP-03)."""
+    group = get_object_or_404(Group, pk=pk)
+    if request.method == "POST":
+        group.delete()
+        return redirect("group_list")
+    return render(request, "roster/group_delete.html", {"group": group})

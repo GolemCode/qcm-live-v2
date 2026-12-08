@@ -32,9 +32,9 @@ Spécification fonctionnelle de référence. Elle reprend les décisions du comm
 - **[BAN-04]** Une même question de la banque peut servir dans plusieurs QCM.
 - **[BAN-05]** L'enseignant modifie une question : énoncé, type, propositions, bonnes réponses. Les règles de validité sont les mêmes qu'à la création. *(précisé en I12)* Il modifie aussi son barème (BAR-01) et ses options (BAN-09, BAN-10). Une question déjà utilisée dans une session ne se modifie plus : la modifier en crée une nouvelle version (VER-01, I15).
 - **[BAN-06]** L'enseignant modifie un QCM : titre, questions, ordre. *(modifié en I12 : le barème passe aux questions, BAR-01 ; le formulaire de barème du QCM disparaît)* *(modifié en I15 : plus de saisie de rang, l'ordre suit CMP-04)*
-- **[BAN-07]** (à venir) L'enseignant supprime une question après confirmation. La page de confirmation nomme les QCM qui l'utilisent. La question est retirée de ces QCM.
+- **[BAN-07]** L'enseignant supprime une question après confirmation. La page de confirmation nomme les QCM qui l'utilisent. La question est retirée de ces QCM.
   - Une question présente dans une session **lancée** ne se supprime plus : elle se **masque**, comme une ancienne version (VER-03). Elle quitte la banque et ses QCM, mais reste comptée dans « déjà posée » (CMP-03). La page de confirmation le dit. Comme une ancienne version, un import ne la partage pas (IMP-07) et un réimport ne la reprend pas (IMP-10). *(décision du commanditaire, I17 ; confirmation et import : dérivé)*
-- **[BAN-08]** (à venir) L'enseignant supprime un QCM après confirmation. Ses questions restent dans la banque.
+- **[BAN-08]** L'enseignant supprime un QCM après confirmation. Ses questions restent dans la banque.
 - **[BAR-01]** **Chaque question porte son barème**, écrit comme dans Auto Multiple Choice (AMC) : des directives séparées par des virgules, par exemple `b=2,m=-0.5` ou `haut=2`. Le calcul est celui d'AMC (§3).
   - Directives reconnues : `b`, `m`, `v`, `e`, `d`, `p`, `haut`, `mz`, `MAX`, avec des valeurs numériques, éventuellement négatives, au point décimal comme dans AMC. Le formulaire refuse toute autre directive et toute valeur calculée, avec la raison. *(liste validée par le commanditaire)*
   - Une question à choix simple peut aussi donner une valeur à une proposition (AMC-TXT : `-{-2}`) : la choisir rapporte cette valeur. Le formulaire a une colonne « Points » à cet effet, facultative. *(validé par le commanditaire ; colonne : dérivé)*
@@ -51,7 +51,7 @@ Spécification fonctionnelle de référence. Elle reprend les décisions du comm
 ### Enseignant : groupes d'étudiants
 - **[GRP-01]** L'enseignant importe un groupe d'étudiants : il donne au groupe un nom, unique, et fournit un fichier CSV au format du §2 bis. Le groupe et ses étudiants s'affichent. Les numéros étudiants gardent leurs éventuels zéros de tête. *(GRP-04 rendra le nom unique dans son année)*
 - **[GRP-02]** Un CSV invalide est refusé en entier, sans rien créer. Le message désigne chaque ligne fautive (les 20 premières, puis le nombre des autres) : en-tête absent, format incorrect, n° invalide ou en double, numéro étudiant trop long ou en double, nom vide. Un fichier sans étudiant est refusé, de même qu'un nom de groupe vide ou déjà pris.
-- **[GRP-03]** (à venir) L'enseignant supprime un groupe après confirmation. Pour corriger une liste, il supprime le groupe puis le réimporte.
+- **[GRP-03]** L'enseignant supprime un groupe après confirmation. Pour corriger une liste, il supprime le groupe puis le réimporte.
 - **[GRP-05]** **Fichier à en-tête : `n°`, `numéro étudiant`, `nom`.** Le n° de liste est l'identifiant de l'étudiant dans l'application : c'est lui qui le désigne sur le téléphone, au tableau des connectés et dans les résultats. Le format est décrit au §2 bis. *(décision du commanditaire)*
   - **n°** : entier de 1 à 999, unique dans le groupe ; les n° peuvent ne pas se suivre. *(décision du commanditaire)*
   - **Numéro étudiant** : facultatif, texte libre (chiffres ou lettres), 20 caractères au plus, unique dans le groupe quand il est rempli. *(décision du commanditaire)*

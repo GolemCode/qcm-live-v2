@@ -1,0 +1,7 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Supprimer le QCM ?</h1>
+<p class="statement">{{ quiz.title }}</p>
+<p>Ses questions restent dans la banque. Les sessions déjà lancées gardent leur copie.</p>
+<form method="post">{% csrf_token %}<button type="submit">Supprimer</button> <a href="{% url 'quiz_detail' quiz.pk %}">Annuler</a></form>
+{% endblock %}
