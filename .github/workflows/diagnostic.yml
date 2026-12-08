@@ -37,3 +37,16 @@ jobs:
         run: |
           echo "longueur du jeton : ${#GH_TOKEN}"
           gh api repos/${{ github.repository }} --jq '"droits sur le dépôt : \(.permissions)"'
+
+  # Vérifie que la relance de la boucle démarre bien un workflow : un repository_dispatch envoyé
+  # avec le GITHUB_TOKEN doit créer une exécution du chasseur (qui s'arrête aussitôt de jour).
+  relance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Envoi de « chasseur »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/${{ github.repository }}/dispatches -f event_type=chasseur && echo "envoyé"

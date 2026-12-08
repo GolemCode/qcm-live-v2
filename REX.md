@@ -99,3 +99,17 @@ Ticket #44 (test instable) → correcteur → PR #47 poussée avec `BOUCLE_TOKEN
 - **Ce qui a marché** : le correcteur a réalisé le ticket #4 (PR #49, fusionnée seule) ; le chasseur a exploré « Général » et ouvert 2 tickets `bug` reproduits (#50, #51), sans aucun rejet.
 - **Ce qui n'a pas marché : le cron.** Sur environ 18 passages prévus du correcteur, **un seul** a eu lieu ; un seul sur deux pour le chasseur. Le cron d'Actions est « au mieux » et saute volontiers les heures pleines (:00, :30). Une boucle qui ne compte que sur lui avance d'un ticket par nuit.
 - **Correction** : la fin de chaque CI sur `main` (donc chaque fusion) et de chaque audit d'une PR de la boucle relance le correcteur (`workflow_run`). La boucle s'entretient elle-même, et le cron ne sert plus que d'amorce, sur des minutes creuses. La fenêtre de nuit, qui ne tenait qu'au cron, est désormais vérifiée par le portail (`is_night`, testé) : **[imposé]** par un programme, plus par l'horaire seul. Le chasseur reçoit six créneaux pour deux chasses, et le portail plafonne.
+
+
+## 4. Incident : la boucle n'a pas tourné la nuit du 7 au 8 décembre (#53)
+- **Constat** : aucune exécution du chasseur ni du correcteur de toute la nuit, alors que les deux workflows étaient actifs. Le cron d'Actions a sauté **ses 24 créneaux**. La relance par `workflow_run`, ajoutée la veille, ne pouvait rien : elle prolonge une boucle qui tourne, elle ne la démarre pas.
+- **Leçon** : **une boucle autonome qui dépend d'un cron que GitHub ne garantit pas n'est pas autonome.** La documentation d'Actions prévient que les tâches planifiées peuvent être retardées ou abandonnées en cas de forte charge. J'avais lu « retardées » ; deux nuits ont montré « abandonnées ». Après la première nuit (1 passage sur 18), j'ai renforcé la *continuation*, pas le *démarrage*. Il fallait se demander : « qu'est-ce qui démarre la boucle si le cron ne vient pas du tout ? »
+- **Correction** :
+  - **Démarrage** : un service extérieur (cron-job.org) envoie `repository_dispatch` (`boucle`) toutes les 30 min la nuit. Contrairement au lancement à la main, cet événement **passe les plafonds** (pas de `--force`).
+  - **Continuation** : un job `relance` sans IA termine chaque passage. Une fonction pure testée (`next_step`) choisit la suite : après une chasse, le correcteur ; sans ticket éligible, le chasseur ; sans publication, le correcteur. Une PR publiée se réveille par la fin de ses contrôles, et une fusion par la CI de `main`. La nuit, les plafonds, la limite d'usage et le disjoncteur arrêtent la chaîne.
+  - Le cron reste, comme filet.
+- **Ce qui garantit quoi** :
+  - **[imposé]** Le service extérieur ne peut que réveiller : les portails décident.
+  - **[imposé]** La relance ne peut pas boucler sans fin : le plafond de 8 passages compte les mesures publiées, et une publication en échec ne relance rien.
+  - **[consigne]** La fiabilité de cron-job.org n'est pas garantie : un service gratuit peut lui aussi manquer un créneau, mais 18 essais par nuit se recouvrent.
+- **Coût de la correction** : un jeton de plus, **Contents : Read and write** sur ce seul dépôt, stocké chez un tiers. GitHub n'offre rien de plus étroit pour `repository_dispatch`. Volé, ce jeton permettrait de pousser sur une branche `boucle/` ouverte, mais pas sur `main` (ruleset), et une PR ainsi modifiée devrait encore passer `garde`, `preuve-rouge` et l'audit. Je le juge acceptable, avec une expiration à 90 jours.

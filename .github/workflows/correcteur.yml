@@ -1,12 +1,16 @@
 # Correcteur de la boucle : un ticket à la fois, la nuit (le portail refuse hors de 22 h-7 h).
 # Trois jobs : portail sans IA → agent sans jeton en écriture → publication sans IA.
-# Le cron d'Actions saute la plupart de ses passages (nuit du 6 décembre : 1 sur 18) : chaque
-# fin de CI sur main (fusion) ou d'audit (PR de la boucle) relance donc le correcteur.
+# Démarrage : un service extérieur envoie `boucle` (repository_dispatch) la nuit ; le cron
+# d'Actions n'est qu'un filet (nuit du 7 décembre : 0 passage sur 24). Ensuite la boucle
+# s'entretient : job `relance` ci-dessous, et chaque fin de CI sur main (fusion) ou d'audit
+# (PR de la boucle) relance le correcteur.
 name: Correcteur
 
 on:
+  repository_dispatch:
+    types: [boucle, correcteur]
   schedule:
-    - cron: "7,37 21-23,0-5 * * *" # amorce ; minutes creuses, moins sautées qu'à :00 et :30
+    - cron: "7,37 21-23,0-5 * * *" # filet ; minutes creuses, moins sautées qu'à :00 et :30
   workflow_run:
     workflows: [CI, Audit]
     types: [completed]
@@ -27,7 +31,7 @@ jobs:
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') ||
-      (github.event.workflow_run.name == 'Audit' && startsWith(github.event.workflow_run.head_branch, 'boucle/'))
+      startsWith(github.event.workflow_run.head_branch, 'boucle/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -40,6 +44,7 @@ jobs:
       issue: ${{ steps.portail.outputs.issue }}
       branch: ${{ steps.portail.outputs.branch }}
       pr: ${{ steps.portail.outputs.pr }}
+      next: ${{ steps.portail.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,6 +122,8 @@ jobs:
   publier:
     needs: [portail, agent]
     if: always() && needs.agent.result != 'skipped' && needs.portail.outputs.action != 'none'
+    outputs:
+      published: ${{ steps.publication.outputs.published }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Écritures avec BOUCLE_TOKEN (jeton à grain fin : contenu, PR, tickets ; SANS la permission
@@ -150,6 +157,7 @@ jobs:
             git checkout --detach FETCH_HEAD
           fi
       - name: Publication (garde, push, PR, fusion automatique, mesures)
+        id: publication
         env:
           GH_TOKEN: ${{ secrets.BOUCLE_TOKEN }}
         run: |
@@ -157,3 +165,27 @@ jobs:
             --issue "${{ needs.portail.outputs.issue }}" --pr "${{ needs.portail.outputs.pr || 0 }}" \
             --branch "${{ needs.portail.outputs.branch }}" --base "${{ needs.agent.outputs.base || 'HEAD' }}" \
             --result "$RUNNER_TEMP/sortie/result.json" --wall "${{ needs.agent.outputs.wall || 0 }}"
+
+  # Passage suivant de la nuit (next_step dans boucle.py). Un échec de la publication ne relance
+  # rien : sans mesure publiée, le plafond de la nuit ne compterait pas ce passage.
+  relance:
+    needs: [portail, agent, publier]
+    if: >-
+      always() && needs.portail.result == 'success' &&
+      (needs.publier.result == 'success' || needs.publier.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # repository_dispatch ; seul événement du GITHUB_TOKEN qui démarre un workflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Relance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/loop/boucle.py relancer --role correcteur
+          --action "${{ needs.portail.outputs.action }}" --next "${{ needs.portail.outputs.next }}"
+          --published "${{ needs.publier.outputs.published }}"
