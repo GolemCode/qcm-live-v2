@@ -208,21 +208,41 @@ def test_edit_quiz_title_questions_and_order(teacher_page: Page, base):
     expect(page.get_by_label("Première")).to_be_checked()
     expect(page.get_by_label("Deuxième")).not_to_be_checked()
     expect(page.get_by_label("Troisième")).to_be_checked()
-    # Titre et questions changent ; l'ordre est celui de la banque.
+    # Titre et questions changent ; la question gardée reste en tête, l'ajout va à la fin.
     page.get_by_label("Titre").fill("Révisions de juin")
     page.get_by_label("Première").uncheck()
     page.get_by_label("Deuxième").check()
     page.get_by_role("button", name="Enregistrer").click()
     expect(page.get_by_role("heading", name="Révisions de juin")).to_be_visible()
-    expect(page.locator("main ol li .statement")).to_have_text(["Deuxième", "Troisième"])
+    expect(page.locator("main ol li .statement")).to_have_text(["Troisième", "Deuxième"])
     qz.refresh_from_db()
     assert qz.title == "Révisions de juin"
-    assert [q.pk for q in qz.ordered_questions()] == [second.pk, third.pk]
+    assert [q.pk for q in qz.ordered_questions()] == [third.pk, second.pk]
     assert Quiz.objects.count() == 2
     # Les autres QCM et la session déjà lancée ne changent pas.
     assert [q.pk for q in other.ordered_questions()] == [first.pk]
     session.refresh_from_db()
     assert [q["text"] for q in session.questions] == ["Troisième", "Première"]
+
+
+@pytest.mark.spec("CMP-04")
+def test_edit_quiz_keeps_order_and_appends_in_bank_order(teacher_page: Page, base):
+    page = teacher_page
+    first = factories.question("Première", [("a", True), ("b", False)])
+    second = factories.question("Deuxième", [("a", True), ("b", False)])
+    third = factories.question("Troisième", [("a", True), ("b", False)])
+    fourth = factories.question("Quatrième", [("a", True), ("b", False)])
+    qz = factories.quiz("Mélange", [fourth, second])
+    page.goto(base + f"/enseignant/banque/qcm/{qz.pk}/modifier/")
+    # On coche deux questions : elles vont à la fin, dans l'ordre de la banque.
+    page.get_by_label("Troisième").check()
+    page.get_by_label("Première").check()
+    page.get_by_role("button", name="Enregistrer").click()
+    expect(page.get_by_role("heading", name="Mélange")).to_be_visible()
+    expect(page.locator("main ol li .statement")).to_have_text(
+        ["Quatrième", "Deuxième", "Première", "Troisième"]
+    )
+    assert [q.pk for q in qz.ordered_questions()] == [fourth.pk, second.pk, first.pk, third.pk]
 
 
 @pytest.mark.spec("CMP-04")
