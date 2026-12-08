@@ -33,6 +33,17 @@ def question_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @login_required
+def question_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Supprime une question après confirmation ; elle quitte ses QCM (BAN-07)."""
+    question = get_object_or_404(Question, pk=pk)
+    if request.method == "POST":
+        question.delete()
+        return redirect("question_list")
+    quizzes = Quiz.by_title(Quiz.objects.filter(items__question=question))
+    return render(request, "quiz/question_delete.html", {"question": question, "quizzes": quizzes})
+
+
+@login_required
 def quiz_list(request: HttpRequest) -> HttpResponse:
     return render(request, "quiz/quiz_list.html", {"quizzes": Quiz.by_title(Quiz.objects.all())})
 
@@ -54,6 +65,16 @@ def quiz_edit(request: HttpRequest, pk: int) -> HttpResponse:
         form.save()
         return redirect("quiz_detail", quiz.pk)
     return render(request, "quiz/quiz_form.html", {"form": form, "editing": True})
+
+
+@login_required
+def quiz_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Supprime un QCM après confirmation ; ses questions restent dans la banque (BAN-08)."""
+    quiz = get_object_or_404(Quiz, pk=pk)
+    if request.method == "POST":
+        quiz.delete()
+        return redirect("quiz_list")
+    return render(request, "quiz/quiz_delete.html", {"quiz": quiz})
 
 
 @login_required

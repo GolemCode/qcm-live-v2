@@ -1,0 +1,10 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Supprimer la question ?</h1>
+<p class="statement">{{ question.text }}</p>
+{% if quizzes %}<p>Elle sera retirée des QCM qui l'utilisent :</p>
+<ul class="quizzes">{% for quiz in quizzes %}<li>{{ quiz.title }}</li>{% endfor %}</ul>
+{% else %}<p>Aucun QCM n'utilise cette question.</p>{% endif %}
+<p>Les sessions déjà lancées gardent leur copie.</p>
+<form method="post">{% csrf_token %}<button type="submit">Supprimer</button> <a href="{% url 'question_list' %}">Annuler</a></form>
+{% endblock %}

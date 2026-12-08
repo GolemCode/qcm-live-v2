@@ -7,7 +7,7 @@
   <p class="label">{{ q.get_kind_display }}{% if q.scoring %} · barème {{ q.scoring }}{% endif %}</p>
   <p class="statement">{{ q.text }}</p>
   <ol class="letters">{% for c in q.choices.all %}<li{% if c.correct %} class="right"{% endif %}>{{ c.text }}{% if c.correct %} (juste){% endif %}</li>{% endfor %}</ol>
-  <p><a href="{% url 'question_edit' q.pk %}">Modifier</a></p>
+  <p><a href="{% url 'question_edit' q.pk %}">Modifier</a> · <a href="{% url 'question_delete' q.pk %}">Supprimer</a></p>
 </article>
 {% empty %}<p>La banque est vide.</p>{% endfor %}
 {% endblock %}

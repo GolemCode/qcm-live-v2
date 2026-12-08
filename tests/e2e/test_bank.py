@@ -286,3 +286,82 @@ def test_remove_question_from_one_quiz_only(teacher_page: Page, base):
     expect(page.locator(".card", has_text="Partagée")).to_have_count(1)
     open_quiz(page, base, "Second")
     expect(page.locator("main ol li .statement")).to_have_text(["Partagée"])
+
+
+@pytest.mark.spec("BAN-07")
+def test_delete_question_after_confirmation_names_quizzes(teacher_page: Page, base):
+    page = teacher_page
+    doomed = factories.question("Condamnée", [("a", True), ("b", False)])
+    kept = factories.question("Gardée", [("a", True), ("b", False)])
+    first = factories.quiz("Premier", [doomed, kept])
+    second = factories.quiz("Second", [doomed])
+    factories.quiz("Étranger", [kept])
+    session = factories.session(first, factories.group("G", ["Ana"]))
+    page.goto(base + "/enseignant/banque/")
+    card = page.locator(".card", has_text="Condamnée")
+    expect(card.get_by_role("link", name="Supprimer")).to_be_visible()
+    card.get_by_role("link", name="Supprimer").click()
+    # La page de confirmation nomme les QCM qui l'utilisent, et eux seuls.
+    expect(page.get_by_role("heading", name="Supprimer la question ?")).to_be_visible()
+    expect(page.locator("main")).to_contain_text("Condamnée")
+    expect(page.locator("main ul.quizzes li")).to_have_text(["Premier", "Second"])
+    # Rien n'est supprimé avant la confirmation.
+    page.get_by_role("link", name="Annuler").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    assert Question.objects.filter(pk=doomed.pk).exists()
+    card.get_by_role("link", name="Supprimer").click()
+    page.get_by_role("button", name="Supprimer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/")
+    expect(page.locator(".card", has_text="Condamnée")).to_have_count(0)
+    expect(page.locator(".card", has_text="Gardée")).to_have_count(1)
+    assert not Question.objects.filter(pk=doomed.pk).exists()
+    # Elle est retirée des QCM, qui gardent leurs autres questions.
+    assert [q.pk for q in first.ordered_questions()] == [kept.pk]
+    assert second.ordered_questions() == []
+    open_quiz(page, base, "Premier")
+    expect(page.locator("main ol li .statement")).to_have_text(["Gardée"])
+    # La session déjà lancée garde sa copie figée.
+    session.refresh_from_db()
+    assert [q["text"] for q in session.questions] == ["Condamnée", "Gardée"]
+
+
+@pytest.mark.spec("BAN-07")
+def test_unused_question_confirmation_says_so(teacher_page: Page, base):
+    page = teacher_page
+    q = factories.question("Seule", [("a", True), ("b", False)])
+    page.goto(base + f"/enseignant/banque/questions/{q.pk}/supprimer/")
+    expect(page.locator("main")).to_contain_text("Aucun QCM n'utilise cette question.")
+    assert Question.objects.filter(pk=q.pk).exists()
+
+
+@pytest.mark.spec("BAN-08")
+def test_delete_quiz_after_confirmation_keeps_questions(teacher_page: Page, base):
+    page = teacher_page
+    first = factories.question("Première", [("a", True), ("b", False)])
+    second = factories.question("Deuxième", [("a", True), ("b", False)])
+    doomed = factories.quiz("Condamné", [first, second])
+    other = factories.quiz("Autre", [first])
+    session = factories.session(doomed, factories.group("G", ["Ana"]))
+    open_quiz(page, base, "Condamné")
+    expect(page.get_by_role("link", name="Supprimer le QCM")).to_be_visible()
+    page.get_by_role("link", name="Supprimer le QCM").click()
+    expect(page.get_by_role("heading", name="Supprimer le QCM ?")).to_be_visible()
+    expect(page.locator("main")).to_contain_text("Condamné")
+    # Rien n'est supprimé avant la confirmation.
+    page.get_by_role("link", name="Annuler").click()
+    expect(page.get_by_role("heading", name="Condamné")).to_be_visible()
+    assert Quiz.objects.filter(pk=doomed.pk).exists()
+    page.get_by_role("link", name="Supprimer le QCM").click()
+    page.get_by_role("button", name="Supprimer").click()
+    expect(page).to_have_url(base + "/enseignant/banque/qcm/")
+    expect(page.get_by_role("link", name="Condamné")).to_have_count(0)
+    expect(page.get_by_role("link", name="Autre")).to_be_visible()
+    assert not Quiz.objects.filter(pk=doomed.pk).exists()
+    # Ses questions restent dans la banque et dans les autres QCM.
+    assert Question.objects.count() == 2
+    assert [q.pk for q in other.ordered_questions()] == [first.pk]
+    page.goto(base + "/enseignant/banque/")
+    expect(page.locator(".card .statement")).to_have_text(["Première", "Deuxième"])
+    session.refresh_from_db()
+    assert session.quiz_title == "Condamné"
+    assert [q["text"] for q in session.questions] == ["Première", "Deuxième"]

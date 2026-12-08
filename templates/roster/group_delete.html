@@ -1,0 +1,7 @@
+{% extends "teacher.html" %}
+{% block main %}
+<h1>Supprimer le groupe ?</h1>
+<p class="statement">{{ group.name }}</p>
+<p>Le groupe et sa liste d'étudiants seront supprimés. Les sessions déjà lancées gardent leur copie.</p>
+<form method="post">{% csrf_token %}<button type="submit">Supprimer</button> <a href="{% url 'group_detail' group.pk %}">Annuler</a></form>
+{% endblock %}
