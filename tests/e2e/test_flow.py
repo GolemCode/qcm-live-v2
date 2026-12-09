@@ -323,7 +323,7 @@ def test_choices_shuffled_per_student_stable_and_scored_by_choice(
 
 def by_question(phones: list[Page], prefix: str) -> Page:
     """Le téléphone dont la question du créneau a les propositions « prefix… »."""
-    return next(p for p in phones if choices(p).first.text_content().startswith(prefix))
+    return next(p for p in phones if (choices(p).first.text_content() or "").startswith(prefix))
 
 
 @pytest.mark.spec("DER-04")
