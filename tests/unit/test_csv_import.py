@@ -64,3 +64,16 @@ def test_refused_csv_designates_the_first_twenty_faulty_lines():
     assert [e.split(" : ")[0] for e in errors[:20]] == [f"Ligne {n}" for n in range(2, 22)]
     assert "n° invalide" in errors[0] and "nom vide" in errors[0]
     assert errors[20:] == ["… et 5 autres lignes fautives."]
+
+
+def test_very_long_line_is_refused_with_a_message_not_a_crash():
+    # Un champ de plus de 131 072 caractères dépasse la limite du module csv : GRP-02.
+    body = "1;;A\n2;;" + "A" * 200_000 + "\n3;;B\n"
+    with pytest.raises(CsvError) as raised:
+        parse((HEADER + body).encode())
+    assert raised.value.errors == ["Ligne 3 : champ trop long (nom de 200 caractères au plus)."]
+
+
+def test_very_long_header_is_refused_as_a_missing_header():
+    with pytest.raises(CsvError, match="Ligne 1 : en-tête attendu"):
+        parse(("A" * 200_000 + "\n1;;A\n").encode())

@@ -62,6 +62,15 @@ def test_invalid_csv_refused_entirely_with_lines(teacher_page: Page, base, tmp_p
     assert Group.objects.count() == 1
 
 
+@pytest.mark.spec("GRP-02")
+def test_very_long_line_refused_without_server_error(teacher_page: Page, base, tmp_path):
+    page = teacher_page
+    content = "n°;numéro étudiant;nom\n1;;A\n2;;" + "B" * 200_000 + "\n"
+    import_group(page, base, "Long", content, tmp_path)
+    expect(page.get_by_role("alert")).to_contain_text("Ligne 3 : champ trop long")
+    assert not Group.objects.exists()
+
+
 @pytest.mark.spec("GRP-03")
 def test_delete_group_after_confirmation_then_reimport(teacher_page: Page, base, tmp_path):
     page = teacher_page
