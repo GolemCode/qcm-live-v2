@@ -47,6 +47,15 @@ def _normalise(cell: str) -> str:
 
 
 HEADER = (("n°", "no", "no°"), ("numero etudiant",), ("nom",))
+TOO_LONG = "champ trop long (nom de 200 caractères au plus)"
+
+
+def _cells(line: str, delimiter: str) -> list[str] | None:
+    """Les cellules d'une ligne ; None si un champ dépasse la limite du module csv."""
+    try:
+        return [c.strip() for c in next(csv.reader([line], delimiter=delimiter))]
+    except csv.Error:
+        return None
 
 
 def parse(data: bytes) -> list[Row]:
@@ -54,19 +63,24 @@ def parse(data: bytes) -> list[Row]:
     if not lines:
         raise CsvError(["Le fichier ne contient aucun étudiant."])
     delimiter = ";" if ";" in lines[0][1] else ","
-    table = [
-        (n, [c.strip() for c in next(csv.reader([line], delimiter=delimiter))]) for n, line in lines
-    ]
+    table = [(n, _cells(line, delimiter)) for n, line in lines]
     for _, cells in table:
-        while len(cells) > 3 and not cells[-1]:
+        while cells is not None and len(cells) > 3 and not cells[-1]:
             cells.pop()
     head_line, head = table[0]
-    if len(head) != 3 or any(_normalise(c) not in ok for c, ok in zip(head, HEADER, strict=True)):
+    if (
+        head is None
+        or len(head) != 3
+        or any(_normalise(c) not in ok for c, ok in zip(head, HEADER, strict=True))
+    ):
         raise CsvError([f"Ligne {head_line} : en-tête attendu « n°;numéro étudiant;nom »."])
     rows, errors = [], []
     numbers: set[int] = set()
     ids: set[str] = set()
     for line, cells in table[1:]:
+        if cells is None:
+            errors.append(f"Ligne {line} : {TOO_LONG}.")
+            continue
         if len(cells) != 3:
             errors.append(f"Ligne {line} : format incorrect (3 colonnes attendues).")
             continue
