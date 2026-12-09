@@ -23,7 +23,7 @@
       }));
     } else if (data.phase === "running") {
       const range = data.first === data.last ? `Question ${data.first}` : `Questions ${data.first}–${data.last}`;
-      band.textContent = `${range} sur ${data.count} · ${clock(data.remaining)}`;
+      band.textContent = `${range} sur ${data.count} · ${clock(data.remaining)} · ${data.answered} / ${data.present} ont répondu`;
       const list = document.getElementById("questions");
       list.replaceChildren(...data.questions.map((q) => {
         const li = document.createElement("li");

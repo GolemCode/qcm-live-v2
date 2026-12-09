@@ -57,8 +57,19 @@ def board_state(request: HttpRequest, code: str) -> JsonResponse:
     elif phase == RUNNING:
         slot = session.slot()
         assert slot is not None
+        # DER-04 : seul décompte montré (DER-03) ; une réponse effacée (vide) ne compte pas.
+        present = list(session.participants.values_list("pk", flat=True))
+        given = {
+            (pk, question)
+            for pk, question, chosen in Answer.objects.filter(
+                participant__session=session, question__in=slot.questions
+            ).values_list("participant_id", "question", "choices")
+            if chosen
+        }
         data |= {
             "remaining": session.remaining(slot),
+            "answered": sum((pk, slot.question_for(pk)) in given for pk in present),
+            "present": len(present),
             "first": slot.first + 1,
             "last": slot.first + slot.size,
             "count": len(session.questions),
