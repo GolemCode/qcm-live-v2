@@ -13,7 +13,8 @@ from dataclasses import dataclass
 
 MAX_STUDENTS = 70
 SHOWN_ERRORS = 20
-CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+NEWLINE = re.compile(r"\r\n|\r|\n")  # str.splitlines() couperait aussi sur \x0c, \x85…
 NUMBER = re.compile(r"[0-9]{1,3}")
 
 
@@ -59,7 +60,7 @@ def _cells(line: str, delimiter: str) -> list[str] | None:
 
 
 def parse(data: bytes) -> list[Row]:
-    lines = [(n, line) for n, line in enumerate(_decode(data).splitlines(), 1) if line.strip()]
+    lines = [(n, line) for n, line in enumerate(NEWLINE.split(_decode(data)), 1) if line.strip()]
     if not lines:
         raise CsvError(["Le fichier ne contient aucun étudiant."])
     delimiter = ";" if ";" in lines[0][1] else ","
