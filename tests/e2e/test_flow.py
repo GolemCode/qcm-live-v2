@@ -319,3 +319,95 @@ def test_choices_shuffled_per_student_stable_and_scored_by_choice(
     rows = board.locator("#results tbody tr")
     # Jeanne : toutes les cases bien traitées ; Paul : Rouge, Vert, Bleu mal traitées.
     expect(rows).to_have_text(["1DUPONT Jeanne77", "2MARTIN Paul47", "3ÉLÈVE Zoé07"])
+
+
+def by_question(phones: list[Page], prefix: str) -> Page:
+    """Le téléphone dont la question du créneau a les propositions « prefix… »."""
+    return next(p for p in phones if (choices(p).first.text_content() or "").startswith(prefix))
+
+
+COUNTED = 3 * SLOT  # créneau des tests du décompte : plusieurs clics à y loger, même sur la CI
+COUNTED_LATE = (COUNTED + 2) * 1000
+
+
+@pytest.fixture
+def counted_session(teacher) -> Session:
+    qz = factories.numbered_quiz(3, multiple_at={2})
+    return factories.session(
+        qz, factories.group("L1 Sciences", STUDENTS), per_group=2, seconds=COUNTED
+    )
+
+
+@pytest.mark.spec("DER-04")
+def test_board_counts_connected_who_answered_the_current_slot(
+    teacher_page: Page, counted_session, new_phone, base
+):
+    session = counted_session
+    board, jeanne, paul = teacher_page, new_phone(), new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    identify(paul, base, session.code, "MARTIN Paul")  # Zoé ne se connecte pas : n = 2
+    start(board, base, session)
+    band = board.locator("#band")
+    expect(band).to_have_text(re.compile(r"Questions 1–2 sur 3 · 0:1[0-5] · 0 / 2 ont répondu$"))
+    for phone in (jeanne, paul):
+        expect(choices(phone)).to_have_count(2)
+    single, multiple = (
+        by_question([jeanne, paul], "Réponse 1"),
+        by_question([jeanne, paul], "Réponse 2"),
+    )
+    choices(multiple).nth(0).click()
+    expect(band).to_have_text(re.compile(r"· 1 / 2 ont répondu$"), timeout=2000)
+    # Tout décocher efface la réponse (ETU-09) : elle ne compte plus.
+    choices(multiple).nth(0).click()
+    expect(choices(multiple).nth(0)).to_have_attribute("aria-pressed", "false")
+    expect(band).to_have_text(re.compile(r"· 0 / 2 ont répondu$"), timeout=2000)
+    choices(single).nth(0).click()
+    expect(band).to_have_text(re.compile(r"· 1 / 2 ont répondu$"), timeout=2000)
+    choices(multiple).nth(1).click()
+    expect(band).to_have_text(re.compile(r"· 2 / 2 ont répondu$"), timeout=2000)
+    # Créneau suivant : le décompte repart de zéro, pour la nouvelle question de chacun.
+    expect(band).to_have_text(
+        re.compile(r"Questions 1–2 sur 3 · 0:1[0-5] · 0 / 2 ont répondu$"), timeout=COUNTED_LATE
+    )
+    expect(choices(single).first).to_have_text("Réponse 2.a", timeout=2000)
+    choices(single).nth(0).click()
+    expect(band).to_have_text(re.compile(r"· 1 / 2 ont répondu$"), timeout=2000)
+    expect(band).to_have_text(
+        re.compile(r"Question 3 sur 3 · 0:1[0-5] · 0 / 2 ont répondu$"), timeout=COUNTED_LATE
+    )
+
+
+@pytest.mark.spec("DER-03")
+def test_board_shows_neither_correction_nor_statistics_only_the_count(
+    teacher_page: Page, counted_session, new_phone, base
+):
+    session = counted_session
+    board, jeanne, paul = teacher_page, new_phone(), new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    identify(paul, base, session.code, "MARTIN Paul")
+    start(board, base, session)
+    for phone in (jeanne, paul):
+        expect(choices(phone)).to_have_count(2)
+        choices(phone).nth(1).click()  # une réponse fausse pour la question simple
+        expect(phone.get_by_role("status")).to_have_text("Réponse enregistrée")
+    band = board.locator("#band")
+    expect(band).to_have_text(re.compile(r"· 2 / 2 ont répondu$"), timeout=2000)
+    # Le seul chiffre de réponses est le décompte : ni correction, ni pourcentage, ni répartition.
+    shown = board.locator("body").inner_text()
+    for forbidden in ("Réponse", "%", "correct", "juste", "faux", "fausse", "bonne", "note"):
+        assert forbidden not in shown
+    assert re.findall(r"\d+ / \d+", band.inner_text()) == ["2 / 2"]
+    state = json.loads(
+        board.request.get(f"{base}/enseignant/sessions/{session.code}/etat.json").text()
+    )
+    assert set(state) == {
+        "phase",
+        "remaining",
+        "first",
+        "last",
+        "count",
+        "questions",
+        "answered",
+        "present",
+    }
+    assert {key for q in state["questions"] for key in q} == {"color", "shape", "text", "multiple"}
