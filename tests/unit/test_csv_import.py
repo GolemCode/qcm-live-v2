@@ -77,3 +77,15 @@ def test_very_long_line_is_refused_with_a_message_not_a_crash():
 def test_very_long_header_is_refused_as_a_missing_header():
     with pytest.raises(CsvError, match="Ligne 1 : en-tête attendu"):
         parse(("A" * 200_000 + "\n1;;A\n").encode())
+
+
+@pytest.mark.parametrize("separator", ["\x0c", "\x0b", "\x1c", "\x1d", "\x1e", "\x85", " ", " "])
+def test_line_numbers_are_file_line_numbers_despite_unusual_separators(separator):
+    # Seuls \n, \r\n et \r séparent les lignes : un autre caractère reste dans le nom (GRP-02).
+    with pytest.raises(CsvError) as raised:
+        parse((HEADER + f"1;;A{separator}B\n2;;\n3;;C\r\n4;;\r5;;D\n").encode())
+    assert raised.value.errors == [
+        "Ligne 2 : nom vide ou invalide.",
+        "Ligne 3 : nom vide ou invalide.",
+        "Ligne 5 : nom vide ou invalide.",
+    ]
