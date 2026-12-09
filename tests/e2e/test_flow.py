@@ -411,3 +411,111 @@ def test_board_shows_neither_correction_nor_statistics_only_the_count(
         "present",
     }
     assert {key for q in state["questions"] for key in q} == {"color", "shape", "text", "multiple"}
+
+
+ROOMY = 2 * SLOT  # créneau des tests ci-dessous : une identification complète doit y tenir
+ROOMY_LATE = (ROOMY + 2) * 1000
+
+
+@pytest.fixture
+def blank_session(teacher) -> Session:
+    """Une simple puis une multiple, une par créneau ; non-réponse (v) distincte d'une erreur (m)."""
+    qz = factories.quiz(
+        "Non-réponses",
+        [
+            factories.question(
+                "A", [("A.ok", True), ("A.ko", False)], scoring="b=2,m=-1,v=0.5", ordered=True
+            ),
+            factories.question(
+                "B",
+                [("B.ok", True), ("B.ko", False)],
+                multiple=True,
+                scoring="b=2,m=-1,v=0.5",
+                ordered=True,
+            ),
+        ],
+    )
+    return factories.session(
+        qz, factories.group("L1 Sciences", STUDENTS), per_group=1, seconds=ROOMY
+    )
+
+
+def results_rows(board: Page, base: str, session: Session):
+    board.goto(f"{base}/enseignant/sessions/{session.code}/resultats/")
+    return board.locator("#results tbody tr")
+
+
+@pytest.mark.spec("ETU-08")
+def test_late_student_joins_running_session_missed_slots_are_blank(
+    teacher_page: Page, blank_session, new_phone, base
+):
+    session = blank_session
+    board = teacher_page
+    start(board, base, session)
+    expect(board.locator("#band")).to_have_text(re.compile(r"Question 2 sur 2"), timeout=ROOMY_LATE)
+    # Paul arrive pendant le 2e créneau : il rejoint comme les autres et répond aussitôt.
+    paul = new_phone()
+    identify(paul, base, session.code, "MARTIN Paul")
+    expect(paul.locator("#color")).to_have_text("Couleur 1")
+    expect(choices(paul)).to_have_text(["B.ok", "B.ko"])
+    expect(paul.get_by_text("En attente du démarrage")).to_be_hidden()
+    choices(paul).nth(0).click()
+    expect(paul.get_by_role("status")).to_have_text("Réponse enregistrée")
+    expect(paul.get_by_text("Session terminée.")).to_be_visible(timeout=ROOMY_LATE)
+    # Le créneau manqué compte comme non-réponse : 0,5 (v) + 4 (multiple, b par case) = 4,5 sur 6.
+    rows = results_rows(board, base, session)
+    expect(rows).to_have_text(["1DUPONT JeanneAbsent", "2MARTIN Paul4,56", "3ÉLÈVE ZoéAbsent"])
+
+
+@pytest.mark.spec("ETU-09")
+def test_erase_answer_until_end_counts_as_blank(
+    teacher_page: Page, blank_session, new_phone, base
+):
+    session = blank_session
+    board, jeanne = teacher_page, new_phone()
+    identify(jeanne, base, session.code, "DUPONT Jeanne")
+    start(board, base, session)
+    erase = jeanne.get_by_role("button", name="Effacer ma réponse")
+    status = jeanne.get_by_role("status")
+    # Question simple : bouton inactif tant que rien n'est choisi.
+    expect(choices(jeanne)).to_have_text(["A.ok", "A.ko"])
+    expect(erase).to_be_visible()
+    expect(erase).to_be_disabled()
+    choices(jeanne).nth(1).click()
+    expect(status).to_have_text("Réponse enregistrée")
+    expect(erase).to_be_enabled()
+    erase.click()
+    expect(status).to_have_text("Réponse effacée")
+    expect(jeanne.locator('#choices button[aria-pressed="true"]')).to_have_count(0)
+    expect(erase).to_be_disabled()
+    answers = Session.objects.get().participants.get().answers
+    assert answers.get(question=0).choices == []
+    jeanne.reload()
+    expect(choices(jeanne)).to_have_text(["A.ok", "A.ko"])
+    expect(jeanne.locator('#choices button[aria-pressed="true"]')).to_have_count(0)
+    expect(erase).to_be_disabled()
+    # Question multiple : pas de bouton, décocher toutes les cases revient au même.
+    expect(choices(jeanne)).to_have_text(["B.ok", "B.ko"], timeout=ROOMY_LATE)
+    expect(erase).to_be_hidden()
+    choices(jeanne).nth(1).click()
+    expect(status).to_have_text("Réponse enregistrée")
+    choices(jeanne).nth(1).click()
+    expect(status).to_have_text("Réponse effacée")
+    assert answers.get(question=1).choices == []
+    # Après la fin du créneau, l'effacement est refusé comme toute réponse (ETU-07).
+    choices(jeanne).nth(0).click()
+    expect(status).to_have_text("Réponse enregistrée")
+    expect(jeanne.get_by_text("Session terminée.")).to_be_visible(timeout=ROOMY_LATE)
+    late = jeanne.request.post(
+        f"{base}/s/{session.code}/repondre/",
+        data=json.dumps({"question": 1, "choices": []}),
+        headers={
+            "Content-Type": "application/json",
+            "X-CSRFToken": jeanne.locator("#phone").get_attribute("data-csrf") or "",
+        },
+    )
+    assert late.status == 409
+    assert answers.get(question=1).choices == [0]
+    # Effacée = non-réponse (v = 0,5), pas une erreur (m = -1) : 0,5 + 4 = 4,5 sur 6.
+    rows = results_rows(board, base, session)
+    expect(rows).to_have_text(["1DUPONT Jeanne4,56", "2MARTIN PaulAbsent", "3ÉLÈVE ZoéAbsent"])
